@@ -391,6 +391,18 @@ void native_window::set_fullscreen_internal(bool enable)
 	}
 }
 
+r4::vector2<unsigned> native_window::get_dims() const noexcept
+{
+	UIWindow* w = this->ios_window.window;
+
+	float scale = [[UIScreen mainScreen] scale];
+
+	return {
+		uint(round(w.frame.size.width * scale)), //
+		uint(round(w.frame.size.height * scale))
+	};
+}
+
 ruis::rect native_window::get_content_rect() const
 {
 	UIWindow* w = this->ios_window.window;

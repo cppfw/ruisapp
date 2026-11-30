@@ -121,6 +121,23 @@ public:
 		return this->window.handle;
 	}
 
+	/**
+	 * @brief Get the current window dimensions in physical pixels (the client area).
+	 * The OpenGL/OpenGL ES renderers use this to convert scissor/viewport rects between
+	 * the framework's top-left origin convention and the renderers' bottom-left origin.
+	 */
+	r4::vector2<unsigned> get_dims() const noexcept override
+	{
+		RECT client_rect;
+		if (GetClientRect(this->window.handle, &client_rect) != 0) {
+			return {
+				unsigned(client_rect.right - client_rect.left),
+				unsigned(client_rect.bottom - client_rect.top)
+			};
+		}
+		return {0, 0};
+	}
+
 #ifdef RUISAPP_RENDER_VULKAN
 	// The Vulkan renderer does not create any GL context, so the constructor
 	// does not take a GL version or a shared GL context window.
