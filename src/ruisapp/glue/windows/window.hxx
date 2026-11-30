@@ -130,10 +130,7 @@ public:
 	{
 		RECT client_rect;
 		if (GetClientRect(this->window.handle, &client_rect) != 0) {
-			return {
-				unsigned(client_rect.right - client_rect.left),
-				unsigned(client_rect.bottom - client_rect.top)
-			};
+			return {unsigned(client_rect.right - client_rect.left), unsigned(client_rect.bottom - client_rect.top)};
 		}
 		return {0, 0};
 	}
