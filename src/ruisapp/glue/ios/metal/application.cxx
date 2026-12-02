@@ -1,0 +1,210 @@
+/*
+ruisapp - ruis GUI adaptation layer
+
+Copyright (C) 2016-2025  Ivan Gagis <igagis@gmail.com>
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/* ================ LICENSE END ================ */
+
+#include "application.hxx"
+
+#include <fsif/native_file.hpp>
+#include <fsif/root_dir.hpp>
+
+#include <ruis/render/metal/context.hpp>
+#include <ruis/render/metal/factory.hpp>
+
+namespace {
+ruis::real get_dots_per_inch()
+{
+	float scale = [[UIScreen mainScreen] scale];
+
+	ruis::real value;
+
+	if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
+		value = 132 * scale;
+	} else if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
+		value = 163 * scale;
+	} else {
+		value = 160 * scale;
+	}
+	utki::log_debug([&](auto& o) {
+		o << "dpi = " << value << std::endl;
+	});
+	return value;
+}
+} // namespace
+
+namespace {
+ruis::real get_dots_per_pp()
+{
+	float scale = [[UIScreen mainScreen] scale];
+
+	return ruis::real(scale);
+}
+} // namespace
+
+application_glue::application_glue(utki::version_duplet gl_version) :
+	gl_version(std::move(gl_version))
+{}
+
+void application_glue::render()
+{
+	if (this->window.has_value()) {
+		this->window.value().render();
+	}
+}
+
+void application_glue::post_to_ui_thread(std::function<void()> procedure) noexcept
+{
+	auto p = reinterpret_cast<NSInteger>(new std::function<void()>(std::move(procedure)));
+
+	dispatch_async(dispatch_get_main_queue(), ^{
+	  std::unique_ptr<std::function<void()>> m(reinterpret_cast<std::function<void()>*>(p));
+	  (*m)();
+	});
+}
+
+app_window& application_glue::make_window(ruisapp::window_parameters window_params)
+{
+	if (this->window.has_value()) {
+		throw std::logic_error("application::make_window(): one window already exists, only one window allowed on ios");
+	}
+
+	utki::assert(!this->window.has_value(), SL);
+
+	auto ruis_native_window = utki::make_shared<native_window>(
+		this->gl_version, //
+		std::move(window_params)
+	);
+
+
+	auto rendering_factory = utki::make_shared<ruis::render::metal::factory>();
+	auto rendering_context = utki::make_shared<ruis::render::metal::context>(ruis_native_window, rendering_factory);
+
+	auto common_render_objects = utki::make_shared<ruis::render::renderer::objects>(rendering_factory.get());
+	auto common_shaders = rendering_factory.get().make_shaders();
+
+	auto ruis_resource_loader = utki::make_shared<ruis::resource_loader>(
+		rendering_factory, //
+		common_render_objects
+	);
+
+	// custom style provider is not supported on ios
+	utki::assert(window_params.style_provider == nullptr, SL);
+
+	auto ruis_style_provider = utki::make_shared<ruis::style_provider>(std::move(ruis_resource_loader));
+
+	auto ruis_context = utki::make_shared<ruis::context>(ruis::context::parameters{
+		.post_to_ui_thread_function =
+			[this](std::function<void()> a) {
+				this->post_to_ui_thread(std::move(a));
+			},
+		.updater = this->updater,
+		.renderer = utki::make_shared<ruis::render::renderer>(
+			std::move(rendering_context),
+			std::move(common_shaders),
+			std::move(common_render_objects)
+		),
+		.style_provider = std::move(ruis_style_provider),
+		.units = ruis::units(
+			get_dots_per_inch(), //
+			get_dots_per_pp()
+		)
+	});
+
+	// Build the app_window directly inside the optional. The window holds the
+	// native_window; we move both into the optional.
+	this->window.emplace(
+		std::move(ruis_context), //
+		std::move(ruis_native_window)
+	);
+
+	// The Metal viewport is set later when the ios window is displayed
+
+	utki::assert(this->window.has_value(), SL);
+	return this->window.value();
+}
+
+ruisapp::application::application(parameters params) :
+	application(
+		{utki::make_unique<application_glue>(params.graphics_api_version), //
+		 {}, // TODO: set application directories
+		 std::move(params)}
+	)
+{}
+
+utki::unique_ref<fsif::file> ruisapp::application::get_res_file(std::string_view path) const
+{
+	std::string dir([[[NSBundle mainBundle] resourcePath] fileSystemRepresentation]);
+
+	auto rdf = utki::make_unique<fsif::root_dir>(
+		utki::make_unique<fsif::native_file>(), //
+		dir + "/" // TODO: use utki::cat()?
+	);
+	rdf.get().set_path(path);
+
+	return rdf;
+}
+
+void ruisapp::application::quit() noexcept
+{
+	// TODO:
+}
+
+void ruisapp::application::poke() noexcept
+{
+	// static_cast converts the captureless lambda to a function pointer: a
+	// function pointer is guaranteed to fit in the std::function small buffer
+	// (no heap allocation), whereas a lambda object passed by value is not
+	get_glue().post_to_ui_thread(static_cast<void (*)()>([]() {}));
+}
+
+ruisapp::window& ruisapp::application::make_window_internal(window_parameters window_params)
+{
+	auto& glue = get_glue(*this);
+	return glue.make_window(std::move(window_params));
+}
+
+void ruisapp::application::destroy_window(ruisapp::window& w)
+{
+	utki::assert(
+		false,
+		[](auto& o) {
+			o << "ruisapp::application::destroy_window(): programmatically destroying window on ios is not allowed. The window is destroyed along with the application.";
+		},
+		SL
+	);
+}
+
+std::vector<std::reference_wrapper<ruisapp::window>> ruisapp::application::get_windows()
+{
+	auto& glue = get_glue(*this);
+
+	if (!glue.get_window()) {
+		return {};
+	}
+
+	return { *glue.get_window() };
+}
+
+const std::shared_ptr<ruis::style_provider>& ruisapp::application::get_shared_style_provider()
+{
+	// ios supports creating only one window and there is no shared context.
+	// So there is no style provider shared between windows.
+	static const std::shared_ptr<ruis::style_provider> null_sp;
+	return null_sp;
+}

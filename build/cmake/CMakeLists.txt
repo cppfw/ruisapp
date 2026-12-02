@@ -19,6 +19,7 @@ if(IOS)
 
     set(ruisapp_build_opengl_variant False)
     set(ruisapp_build_opengles_variant True)
+    set(ruisapp_build_metal_variant True)
 
     set(ruisapp_opengl_install_include_directory) # opengl variant will not be built, no headers to install
     set(ruisapp_opengles_install_include_directory ../../src/${PROJECT_NAME})
@@ -28,6 +29,7 @@ elseif(APPLE)
 
     set(ruisapp_build_opengl_variant True)
     set(ruisapp_build_opengles_variant False)
+    set(ruisapp_build_metal_variant True)
 
     set(ruisapp_opengl_install_include_directory ../../src/${PROJECT_NAME})
     set(ruisapp_opengles_install_include_directory) # opengles variant will not be built, no headers to install
@@ -57,6 +59,36 @@ elseif(EMSCRIPTEN)
     set(ruisapp_opengles_install_include_directory) # opengl variant is also built and will install the headers
 else()
     message(FATAL_ERROR "Unknown OS")
+endif()
+
+# Build the Metal variant's sources: the shared framework sources (minus the
+# per-variant glue directory, which is only referenced by the opengl/opengles variants)
+# plus the Metal glue sources for the current platform.
+if(ruisapp_build_metal_variant)
+    if(IOS)
+        set(_metal_glue_dir "../../src/${PROJECT_NAME}/glue/ios/metal")
+    elseif(APPLE)
+        set(_metal_glue_dir "../../src/${PROJECT_NAME}/glue/macos/metal")
+    endif()
+
+    set(_metal_srcs)
+    foreach(_f ${srcs})
+        if(NOT _f MATCHES "/glue/")
+            list(APPEND _metal_srcs "${_f}")
+        endif()
+    endforeach()
+
+    myci_add_source_files(_metal_glue_files
+        DIRECTORY
+            ${_metal_glue_dir}
+        RECURSIVE
+    )
+    list(APPEND _metal_srcs ${_metal_glue_files})
+
+    # the glue .mm is not picked up by the glob (its extension is not in the patterns)
+    list(APPEND _metal_srcs "${_metal_glue_dir}/glue.mm")
+
+    set(metal_srcs ${_metal_srcs})
 endif()
 
 # ====================
@@ -239,6 +271,49 @@ else()
         endif()
     endif()
 
+    if(ruisapp_build_metal_variant)
+        myci_declare_library(${PROJECT_NAME}-metal
+            SOURCES
+                ${metal_srcs}
+            PUBLIC_INCLUDE_DIRECTORIES
+                ../../src
+            PREPROCESSOR_DEFINITIONS
+                "RUISAPP_RENDER_METAL"
+            DEPENDENCIES
+                nitki
+                ruis
+                ruis-render-metal
+                opros
+                setka
+                tml
+            LINUX_ONLY_DEPENDENCIES
+                PkgConfig::gtk4
+                PkgConfig::x11
+            NO_EXPORT
+        )
+
+        if(APPLE)
+            # link the Metal and Cocoa frameworks (MacOS)
+            target_link_libraries(${PROJECT_NAME}-metal
+                PRIVATE
+                    "-framework Cocoa"
+                    "-framework Metal"
+                    "-framework MetalKit"
+            )
+        endif()
+
+        if(IOS)
+            # link the iOS frameworks
+            target_link_libraries(${PROJECT_NAME}-metal
+                PRIVATE
+                    "-framework Foundation"
+                    "-framework UIKit"
+                    "-framework Metal"
+                    "-framework MetalKit"
+            )
+        endif()
+    endif()
+
     if(ruisapp_build_opengles_variant)
         myci_declare_library(${PROJECT_NAME}-opengles
             SOURCES
@@ -352,6 +427,9 @@ else()
     if(ruisapp_build_opengles_variant)
         list(APPEND ruisapp_export_targets ${PROJECT_NAME}-opengles)
     endif()
+    if(ruisapp_build_metal_variant)
+        list(APPEND ruisapp_export_targets ${PROJECT_NAME}-metal)
+    endif()
     if(ruisapp_build_vulkan_variant)
         list(APPEND ruisapp_export_targets ${PROJECT_NAME}-vulkan)
     endif()
@@ -433,6 +511,24 @@ else()
                 XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "io.github.cppfw.${PROJECT_NAME}-opengles-test"
                 XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "948FQ58W9M"
                 XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Automatic"
+            )
+        endif()
+    endif()
+
+    if(ruisapp_build_metal_variant)
+        myci_declare_application(${PROJECT_NAME}-metal-test
+            GUI
+            SOURCES
+                ${app_srcs}
+            RESOURCE_DIRECTORY
+                ../../tests/app/res
+            DEPENDENCIES
+                ruisapp::${PROJECT_NAME}-metal
+        )
+
+        if(APPLE)
+            set_target_properties(${PROJECT_NAME}-metal-test PROPERTIES
+                XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "io.github.cppfw.${PROJECT_NAME}-metal-test"
             )
         endif()
     endif()
