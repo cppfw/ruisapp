@@ -257,6 +257,8 @@ public:
 		return this->cur_win_dims;
 	}
 
+	r4::vector2<unsigned> get_dims() const noexcept override;
+
 	ruis::real get_scale() const noexcept;
 
 	ruis::real get_dpi() const noexcept;
