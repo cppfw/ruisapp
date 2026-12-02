@@ -686,6 +686,16 @@ void native_window::set_fullscreen_internal(bool enable)
 	[this->cocoa_window.window init_stuff];
 }
 
+r4::vector2<unsigned> native_window::get_dims() const noexcept
+{
+	auto scale = this->get_scale();
+	using std::round;
+	return {
+		uint(round(this->cur_win_dims.x() * scale)), //
+		uint(round(this->cur_win_dims.y() * scale))
+	};
+}
+
 ruis::real native_window::get_scale() const noexcept
 {
 	NSScreen* screen = [this->cocoa_window.window screen];
