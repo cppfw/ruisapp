@@ -142,7 +142,7 @@ void native_window::destroy_surface()
 	}
 }
 
-r4::vector2<unsigned> native_window::get_dims()
+r4::vector2<unsigned> native_window::get_dims() const noexcept
 {
 	if (!this->egl_surface.has_value()) {
 		return {0, 0};

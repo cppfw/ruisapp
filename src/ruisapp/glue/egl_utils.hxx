@@ -333,7 +333,7 @@ struct egl_surface_wrapper {
 		);
 	}
 
-	r4::vector2<unsigned> get_dims()
+	r4::vector2<unsigned> get_dims() const
 	{
 		EGLint width = 0;
 		eglQuerySurface(

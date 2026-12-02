@@ -32,6 +32,10 @@
     },
     "ruis-render-vulkan",
     {
+      "name": "ruis-render-directx",
+      "platform": "windows"
+    },
+    {
       "name": "vulkan-loader",
       "features": [
         "xlib",
