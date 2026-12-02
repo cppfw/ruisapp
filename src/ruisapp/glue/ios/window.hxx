@@ -107,6 +107,8 @@ public:
 
 	void set_fullscreen_internal(bool enable) override;
 
+	r4::vector2<unsigned> get_dims() const noexcept override;
+
 	ruis::rect get_content_rect() const;
 };
 } // namespace

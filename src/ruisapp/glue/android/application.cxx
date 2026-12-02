@@ -34,11 +34,8 @@ void app_window::set_win_rect(const ruis::rect& r)
 {
 	this->cur_win_rect = r;
 
-	auto& glob = get_glob();
-
-	ruis::rect viewport_rect = r;
-	viewport_rect.p.y() = glob.cur_window_dims.y() - viewport_rect.y2();
-	this->gui.set_viewport(viewport_rect);
+	// the content rect is in top-left origin window coordinates already; pass it through
+	this->gui.set_viewport(r);
 }
 
 ruis::sides<ruis::styled<ruis::length>> app_window::get_insets()

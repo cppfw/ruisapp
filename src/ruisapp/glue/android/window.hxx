@@ -50,7 +50,7 @@ public:
 	void create_surface(ANativeWindow& android_window);
 	void destroy_surface();
 
-	r4::vector2<unsigned> get_dims();
+	r4::vector2<unsigned> get_dims() const noexcept override;
 
 	void set_fullscreen_internal(bool enable) override;
 
