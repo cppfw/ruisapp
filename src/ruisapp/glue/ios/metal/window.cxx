@@ -348,8 +348,3 @@ ruis::rect native_window::get_content_rect() const
 		);
 	}
 }
-
-void* native_window::get_native_metal_layer() const noexcept
-{
-	return static_cast<void*>(this->ios_view_controller.view_controller->metalLayer);
-}

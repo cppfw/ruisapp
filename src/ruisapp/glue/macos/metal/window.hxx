@@ -207,11 +207,6 @@ public:
 
 	ruis::real get_dpi() const noexcept;
 
-	void* get_native_metal_layer() const noexcept override
-	{
-		return static_cast<void*>(this->current_metal_layer());
-	}
-
 	void resize(const ruis::vec2& dims)
 	{
 		this->cur_win_dims = dims;

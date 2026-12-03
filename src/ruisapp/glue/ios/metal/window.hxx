@@ -103,6 +103,9 @@ public:
 
 	ruis::rect get_content_rect() const;
 
-	void* get_native_metal_layer() const noexcept override;
+	CAMetalLayer* current_metal_layer() const noexcept
+	{
+		return this->ios_view_controller.view_controller->metalLayer;
+	}
 };
 } // namespace

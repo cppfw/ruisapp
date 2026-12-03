@@ -26,6 +26,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #include <ruis/render/metal/context.hpp>
 #include <ruis/render/metal/factory.hpp>
+#include <ruis/render/metal/surface.hpp>
 
 namespace {
 ruis::real get_dots_per_inch()
@@ -93,7 +94,11 @@ app_window& application_glue::make_window(ruisapp::window_parameters window_para
 
 
 	auto rendering_factory = utki::make_shared<ruis::render::metal::factory>();
-	auto rendering_context = utki::make_shared<ruis::render::metal::context>(ruis_native_window, rendering_factory);
+	auto metal_surface = utki::make_shared<ruis::render::metal::surface>(
+		static_cast<const ruis::render::metal::factory&>(rendering_factory.get()), //
+		reinterpret_cast<CA::MetalLayer*>(ruis_native_window.get().current_metal_layer())
+	);
+	auto rendering_context = utki::make_shared<ruis::render::metal::context>(ruis_native_window, metal_surface, rendering_factory);
 
 	auto common_render_objects = utki::make_shared<ruis::render::renderer::objects>(rendering_factory.get());
 	auto common_shaders = rendering_factory.get().make_shaders();
