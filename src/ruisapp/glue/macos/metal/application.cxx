@@ -23,7 +23,6 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #include <ruis/render/metal/context.hpp>
 #include <ruis/render/metal/factory.hpp>
-#include <ruis/render/metal/surface.hpp>
 #include <ruis/widget/widget.hpp>
 
 namespace {
@@ -118,11 +117,11 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 
 	auto& natwin = ruis_native_window.get();
 
-	auto metal_surface = utki::make_shared<ruis::render::metal::surface>(
-		static_cast<const ruis::render::metal::factory&>(this->render_factory.get()), //
-		ruis_native_window, //
-		reinterpret_cast<CA::MetalLayer*>(natwin.current_metal_layer())
-	);
+	auto raw_layer = natwin.current_metal_layer();
+	if (raw_layer == nullptr) {
+		throw std::runtime_error("macos metal application: CAMetalLayer is not available");
+	}
+	auto& metal_layer = *reinterpret_cast<CA::MetalLayer*>(raw_layer);
 
 	auto ruis_context = utki::make_shared<ruis::context>(ruis::context::parameters{
 		.post_to_ui_thread_function =
@@ -133,7 +132,7 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 		.renderer = utki::make_shared<ruis::render::renderer>(
 			utki::make_shared<ruis::render::metal::context>(
 				ruis_native_window, //
-				metal_surface, //
+				metal_layer, //
 				this->render_factory
 			), //
 			this->common_shaders,
