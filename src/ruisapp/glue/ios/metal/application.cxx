@@ -96,6 +96,7 @@ app_window& application_glue::make_window(ruisapp::window_parameters window_para
 	auto rendering_factory = utki::make_shared<ruis::render::metal::factory>();
 	auto metal_surface = utki::make_shared<ruis::render::metal::surface>(
 		static_cast<const ruis::render::metal::factory&>(rendering_factory.get()), //
+		ruis_native_window, //
 		reinterpret_cast<CA::MetalLayer*>(ruis_native_window.get().current_metal_layer())
 	);
 	auto rendering_context = utki::make_shared<ruis::render::metal::context>(ruis_native_window, metal_surface, rendering_factory);

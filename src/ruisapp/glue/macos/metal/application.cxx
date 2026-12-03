@@ -120,6 +120,7 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 
 	auto metal_surface = utki::make_shared<ruis::render::metal::surface>(
 		static_cast<const ruis::render::metal::factory&>(this->render_factory.get()), //
+		ruis_native_window, //
 		reinterpret_cast<CA::MetalLayer*>(natwin.current_metal_layer())
 	);
 
