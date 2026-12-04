@@ -28,7 +28,11 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include <ruis/util/util.hpp>
 #include <ruis/gui.hpp>
 
+#ifdef RUISAPP_RENDER_METAL
+#include <ruis/render/metal/context.hpp>
+#else
 #include <ruis/render/opengl/context.hpp>
+#endif
 
 #include "cocoa.hxx"
 
@@ -40,7 +44,11 @@ using namespace ruisapp;
 
 // include implementations
 #include "application.cxx"
-#include "window.cxx"
+#ifdef RUISAPP_RENDER_METAL
+#include "metal_window.cxx"
+#else
+#include "opengl_window.cxx"
+#endif
 
 int main(int argc, const char** argv){
 	utki::log_debug([&](auto&o){o << "main(): enter" << std::endl;});

@@ -21,6 +21,14 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #include "application.hxx"
 
+#include <fsif/native_file.hpp>
+#include <fsif/root_dir.hpp>
+
+#ifdef RUISAPP_RENDER_METAL
+#include <ruis/render/metal/context.hpp>
+#include <ruis/render/metal/factory.hpp>
+#endif
+
 namespace {
 ruis::real get_dots_per_inch()
 {
@@ -85,8 +93,22 @@ app_window& application_glue::make_window(ruisapp::window_parameters window_para
 		std::move(window_params)
 	);
 
+#ifdef RUISAPP_RENDER_METAL
+	auto rendering_factory = utki::make_shared<ruis::render::metal::factory>();
+	auto raw_layer = ruis_native_window.get().current_metal_layer();
+	if (raw_layer == nullptr) {
+		throw std::runtime_error("ios metal application: CAMetalLayer is not available");
+	}
+	auto& metal_layer = *reinterpret_cast<CA::MetalLayer*>(raw_layer);
+	auto rendering_context = utki::make_shared<ruis::render::metal::context>(
+		ruis_native_window, //
+		metal_layer, //
+		rendering_factory
+	);
+#else
 	auto rendering_factory = utki::make_shared<ruis::render::opengles::factory>(ruis_native_window);
 	auto rendering_context = utki::make_shared<ruis::render::opengles::context>(ruis_native_window, rendering_factory);
+#endif
 
 	auto common_render_objects = utki::make_shared<ruis::render::renderer::objects>(rendering_factory.get());
 	auto common_shaders = rendering_factory.get().make_shaders();

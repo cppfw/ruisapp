@@ -65,10 +65,13 @@ endif()
 # per-variant glue directory, which is only referenced by the opengl/opengles variants)
 # plus the Metal glue sources for the current platform.
 if(ruisapp_build_metal_variant)
+    # the metal variant shares the same glue directory as the opengl variant (the
+    # shared glue files select the backend via #ifdef RUISAPP_RENDER_METAL), only the
+    # window implementations (opengl_window / metal_window) differ per backend
     if(IOS)
-        set(_metal_glue_dir "../../src/${PROJECT_NAME}/glue/ios/metal")
+        set(_metal_glue_dir "../../src/${PROJECT_NAME}/glue/ios")
     elseif(APPLE)
-        set(_metal_glue_dir "../../src/${PROJECT_NAME}/glue/macos/metal")
+        set(_metal_glue_dir "../../src/${PROJECT_NAME}/glue/macos")
     endif()
 
     set(_metal_srcs)

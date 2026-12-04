@@ -31,12 +31,21 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include <sstream>
 #include <stdexcept>
 
+#ifdef RUISAPP_RENDER_METAL
+#include <ruis/render/metal/context.hpp>
+#include <ruis/render/metal/factory.hpp>
+#else
 #include <ruis/render/opengles/context.hpp>
 #include <ruis/render/opengles/factory.hpp>
+#endif
 
 // include implementations
 #include "application.cxx"
-#include "window.cxx"
+#ifdef RUISAPP_RENDER_METAL
+#include "metal_window.cxx"
+#else
+#include "opengl_window.cxx"
+#endif
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>{
 	std::unique_ptr<ruisapp::application> app;
