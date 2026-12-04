@@ -214,9 +214,10 @@ public:
 		// Update the Metal layer to match the current content rect.
 		if (auto* layer = this->current_metal_layer()) {
 			NSWindow* nsw = this->cocoa_window.window;
-			NSRect frame = [nsw frame];
-			NSRect rect = [nsw contentRectForFrameRect:frame];
-			layer.frame = rect;
+			// The view is layer-backed, so AppKit keeps the layer's geometry
+			// (frame/bounds) in sync with the view's bounds. Do not set
+			// layer.frame manually: it would be expressed in screen coordinates
+			// and fight that sync, mispositioning the rendered content.
 			layer.contentsScale = [nsw backingScaleFactor];
 		}
 	}
