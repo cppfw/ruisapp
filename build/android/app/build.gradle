@@ -49,6 +49,7 @@ dependencies {
     implementation 'io.github.cppfw:r4:+'
     implementation 'io.github.cppfw:fsif:+'
     implementation 'io.github.cppfw:nitki:+'
+    implementation 'io.github.cppfw:setka:+'
     implementation 'io.github.cppfw:ruis:+'
     implementation 'io.github.cppfw:ruis-render-opengles:+'
     implementation project(':ruisapp')
