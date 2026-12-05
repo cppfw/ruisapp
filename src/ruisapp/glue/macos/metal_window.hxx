@@ -219,6 +219,17 @@ public:
 			// layer.frame manually: it would be expressed in screen coordinates
 			// and fight that sync, mispositioning the rendered content.
 			layer.contentsScale = [nsw backingScaleFactor];
+
+			// CAMetalLayer does not resize its drawable automatically when the layer
+			// bounds change (unlike the OpenGL default framebuffer). The drawable size
+			// must be set explicitly, otherwise the rendered content keeps the old size
+			// and gets stretched/squeezed to fit the new window size on resize.
+			// drawableSize is in pixels, hence the content size (in points) is
+			// multiplied by the layer's contentsScale.
+			layer.drawableSize = NSMakeSize(
+				dims.x() * layer.contentsScale, //
+				dims.y() * layer.contentsScale
+			);
 		}
 	}
 
