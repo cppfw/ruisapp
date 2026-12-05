@@ -170,7 +170,7 @@ void handle_character_input(
 											options:(NSTrackingActiveAlways | NSTrackingInVisibleRect |
 													 NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved)
 											  owner:self
-											 userInfo:nil];
+										   userInfo:nil];
 	[self addTrackingArea:self->ta];
 	return self;
 }
@@ -342,9 +342,9 @@ void handle_character_input(
 @implementation CocoaWindow
 
 - (id)initWithContentRect:(NSRect)contentRect
-					styleMask:(NSUInteger)windowStyle
-					  backing:(NSBackingStoreType)bufferingType
-						defer:(BOOL)deferCreation
+				styleMask:(NSUInteger)windowStyle
+				  backing:(NSBackingStoreType)bufferingType
+					defer:(BOOL)deferCreation
 {
 	self = [super initWithContentRect:contentRect styleMask:windowStyle backing:bufferingType defer:deferCreation];
 	if (!self) {
@@ -375,9 +375,9 @@ void handle_character_input(
 
 	// Register for screen change notifications
 	[[NSNotificationCenter defaultCenter] addObserver:self
-										 selector:@selector(windowDidChangeScreen:)
-											 name:NSWindowDidChangeScreenNotification
-										   object:self];
+											 selector:@selector(windowDidChangeScreen:)
+												 name:NSWindowDidChangeScreenNotification
+											   object:self];
 }
 
 - (void)dealloc
@@ -466,8 +466,7 @@ native_window::native_window(
 	const utki::version_duplet& gl_version, //
 	const ruisapp::window_parameters& window_params
 ) :
-	cocoa_window(
-		window_params //
+	cocoa_window(window_params //
 	),
 	cur_win_dims(window_params.dims.to<ruis::real>())
 {
@@ -506,7 +505,7 @@ void native_window::set_fullscreen_internal(bool enable)
 		[this->cocoa_window.window setLevel:NSScreenSaverWindowLevel];
 	} else {
 		[this->cocoa_window.window setStyleMask:([this->cocoa_window.window styleMask] | NSWindowStyleMaskTitled |
-													 NSWindowStyleMaskResizable)];
+												 NSWindowStyleMaskResizable)];
 
 		NSRect oldFrame;
 		oldFrame.origin.x = this->before_fullscreen_window_rect.p.x();
