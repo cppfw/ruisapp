@@ -30,6 +30,10 @@
       "name": "ruis-render-opengles",
       "platform": "!osx"
     },
+    {
+      "name": "ruis-render-metal",
+      "platform": "osx | ios"
+    },
     "ruis-render-vulkan",
     {
       "name": "ruis-render-directx",

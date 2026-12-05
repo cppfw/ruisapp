@@ -29,6 +29,7 @@
           "veg",
           "ruis-render-opengl",
           "ruis-render-opengles",
+          "ruis-render-metal",
           "ruis-render-vulkan",
           "ruis-render-directx"
         ]
