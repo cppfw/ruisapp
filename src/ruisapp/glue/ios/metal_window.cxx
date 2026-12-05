@@ -112,6 +112,22 @@ ruis::vec2 touch_to_gui_pos(CGPoint p)
 	return self;
 }
 
+- (void)layoutSubviews
+{
+	[super layoutSubviews];
+
+	// CAMetalLayer does not resize its drawable automatically when the layer bounds
+	// change (unlike the OpenGL default framebuffer). The drawable size must be set
+	// explicitly, otherwise the rendered content keeps the old size and gets
+	// stretched/squeezed to fit the new view size (e.g. on fullscreen toggle or
+	// rotation). drawableSize is in pixels, hence the view size (in points) is
+	// multiplied by the layer's contentsScale.
+	self->metalLayer.drawableSize = CGSizeMake(
+		self.bounds.size.width * self->metalLayer.contentsScale, //
+		self.bounds.size.height * self->metalLayer.contentsScale
+	);
+}
+
 @end
 
 @implementation RuisappViewController
