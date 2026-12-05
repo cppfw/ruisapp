@@ -369,21 +369,17 @@ void handle_character_input(
 - (void)init_stuff
 {
 	[self makeFirstResponder:self->view];
+	// windowDidResize: and windowDidChangeScreen: are NSWindowDelegate methods:
+	// AppKit calls them as soon as the delegate is set, so there is no need to
+	// register for these notifications manually. Doing so would accumulate
+	// duplicate observers, as init_stuff is also called on every fullscreen toggle.
 	[self setDelegate:self];
 	[self makeKeyWindow];
 	[self makeMainWindow];
-
-	// Register for screen change notifications
-	[[NSNotificationCenter defaultCenter] addObserver:self
-											 selector:@selector(windowDidChangeScreen:)
-												 name:NSWindowDidChangeScreenNotification
-											   object:self];
 }
 
 - (void)dealloc
 {
-	// Unregister from notifications
-	[[NSNotificationCenter defaultCenter] removeObserver:self name:NSWindowDidChangeScreenNotification object:self];
 	[self->view release];
 	[super dealloc];
 }

@@ -97,13 +97,8 @@ define ruisapp_rules
 
         this_mm_obj := $$(d)$$(this_out_dir)obj_$$(this_name)/objc/ruisapp/glue/macos/glue.mm.o
 
-        define this_subrules
-            $$(this_mm_obj): $$(d)ruisapp/glue/macos/glue.mm
-$(.RECIPEPREFIX)@echo compile $$$$<
-$(.RECIPEPREFIX)$(a)mkdir -p $$$$(dir $$$$@)
-$(.RECIPEPREFIX)$(a)$(this_cc) -ObjC++ -c -o "$$$$@" $$(this_cxxflags) $$(OBJCXXFLAGS) $$(CXXFLAGS) $$ $$$$<
-        endef
-        $$(eval $$(this_subrules))
+        # NOTE: the glue.mm compile rule is defined below, after prorab-build-lib
+        # has set up prorab_cxxflags, so that the renderer-specific flags are seen.
     endif
 
     this_ldlibs += -l ruis$$(this_dbg)
@@ -126,6 +121,16 @@ endif
     endif
 
     $$(eval $$(prorab-build-lib))
+
+    ifeq ($(os), macosx)
+        define this_subrules
+            $$(this_mm_obj): $$(d)ruisapp/glue/macos/glue.mm
+$(.RECIPEPREFIX)@echo compile $$$$<
+$(.RECIPEPREFIX)$(a)mkdir -p $$$$(dir $$$$@)
+$(.RECIPEPREFIX)$(a)$(this_cc) -ObjC++ -c -o "$$$$@" $$(prorab_cxxflags) $$(OBJCXXFLAGS) $$(CXXFLAGS) $$ $$$$<
+        endef
+        $$(eval $$(this_subrules))
+    endif
 
     ifeq ($2,sdl)
     else ifeq ($(os), macosx)

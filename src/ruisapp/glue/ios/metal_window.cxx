@@ -257,7 +257,7 @@ native_window::ios_window_wrapper::ios_window_wrapper(ios_metal_view_controller_
 			[win release];
 		});
 
-		// here in Objective-C the . operator invokes getter/setter
+	// here in Objective-C the . operator invokes getter/setter
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 		win.screen = [UIScreen mainScreen];
