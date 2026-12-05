@@ -24,9 +24,11 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #ifdef RUISAPP_RENDER_METAL
 #	include <ruis/render/metal/context.hpp>
 #	include <ruis/render/metal/factory.hpp>
-#else
+#elif defined(RUISAPP_RENDER_OPENGL)
 #	include <ruis/render/opengl/context.hpp>
 #	include <ruis/render/opengl/factory.hpp>
+#else
+#	error "Unknown graphics API"
 #endif
 #include <ruis/widget/widget.hpp>
 
@@ -99,7 +101,7 @@ application_glue::application_glue(const utki::version_duplet& gl_version) :
 		utki::logcat_debug("application_glue::application_glue(): metal render factory created", '\n');
 		return c;
 	}()),
-#else
+#elif defined(RUISAPP_RENDER_OPENGL)
 	shared_gl_context_native_window(utki::make_shared<native_window>(
 		this->gl_version,
 		ruisapp::window_parameters{
@@ -114,6 +116,8 @@ application_glue::application_glue(const utki::version_duplet& gl_version) :
 		utki::logcat_debug("application_glue::application_glue(): shared gl context created", '\n');
 		return c;
 	}()),
+#else
+#	error "Unknown graphics API"
 #endif
 	common_shaders(this->render_factory.get().make_shaders()),
 	common_render_objects(utki::make_shared<ruis::render::renderer::objects>(this->render_factory.get())),
@@ -151,7 +155,7 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 		metal_layer, //
 		this->render_factory
 	);
-#else
+#elif defined(RUISAPP_RENDER_OPENGL)
 	auto ruis_native_window = utki::make_shared<native_window>(
 		this->gl_version, //
 		window_params,
@@ -164,6 +168,8 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 		ruis_native_window, //
 		this->render_factory
 	);
+#else
+#	error "Unknown graphics API"
 #endif
 
 	auto ruis_context = utki::make_shared<ruis::context>(ruis::context::parameters{

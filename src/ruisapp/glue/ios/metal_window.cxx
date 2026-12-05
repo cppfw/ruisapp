@@ -64,7 +64,38 @@ void handle_mouse_move(
 }
 } // namespace
 
+namespace {
+// Converts a touch location in the view's coordinate system to the GUI's coordinate system:
+// the GUI is rendered at the viewport, so the viewport's origin must be subtracted from the
+// touch location (expressed in pixels).
+ruis::vec2 touch_to_gui_pos(CGPoint p)
+{
+	auto& glue = get_glue();
+
+	auto* win = glue.get_window();
+	if (!win) {
+		return {};
+	}
+
+	float scale = [UIScreen mainScreen].scale;
+
+	auto content_rect = win->ruis_native_window.get().get_content_rect();
+
+	using std::round;
+	ruis::vec2 pos = round(ruis::vec2(p.x * scale, p.y * scale));
+	pos -= content_rect.p;
+	return pos;
+}
+} // namespace
+
 @implementation MetalView
+
+// UIView.layer is readonly, so the layer class has to be specified here;
+// then the view's layer will be a CAMetalLayer created by UIKit.
++ (Class)layerClass
+{
+	return [CAMetalLayer class];
+}
 
 - (id)initWithFrame:(CGRect)frame
 {
@@ -74,10 +105,9 @@ void handle_mouse_move(
 		return nil;
 	}
 
-	self->metalLayer = [CAMetalLayer layer];
+	self->metalLayer = (CAMetalLayer*)self.layer;
 	self->metalLayer.contentsScale = [[UIScreen mainScreen] scale];
 	self->metalLayer.frame = self.bounds;
-	self.layer = self->metalLayer;
 
 	return self;
 }
@@ -154,15 +184,10 @@ void handle_mouse_move(
 
 - (void)touchesBegan:(NSSet*)touches withEvent:(UIEvent*)event
 {
-	float scale = [UIScreen mainScreen].scale;
-
 	for (UITouch* touch in touches) {
-		CGPoint p = [touch locationInView:self.view];
-
-		using std::round;
 		handle_mouse_button(
 			ruis::button_action::press, //
-			round(ruis::vec2(p.x * scale, p.y * scale)), // pos
+			touch_to_gui_pos([touch locationInView:self.view]), // pos
 			ruis::mouse_button::left,
 			0 // TODO: pointer id
 		);
@@ -171,14 +196,9 @@ void handle_mouse_move(
 
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
 {
-	float scale = [UIScreen mainScreen].scale;
-
 	for (UITouch* touch in touches) {
-		CGPoint p = [touch locationInView:self.view];
-
-		using std::round;
 		handle_mouse_move(
-			round(ruis::vec2(p.x * scale, p.y * scale)), // pos
+			touch_to_gui_pos([touch locationInView:self.view]), // pos
 			0 // TODO: pointer id
 		);
 	}
@@ -186,15 +206,10 @@ void handle_mouse_move(
 
 - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
 {
-	float scale = [UIScreen mainScreen].scale;
-
 	for (UITouch* touch in touches) {
-		CGPoint p = [touch locationInView:self.view];
-
-		using std::round;
 		handle_mouse_button(
 			ruis::button_action::release, //
-			round(ruis::vec2(p.x * scale, p.y * scale)), // pos
+			touch_to_gui_pos([touch locationInView:self.view]), // pos
 			ruis::mouse_button::left,
 			0 // TODO: pointer id
 		);
@@ -243,7 +258,10 @@ native_window::ios_window_wrapper::ios_window_wrapper(ios_metal_view_controller_
 		});
 
 		// here in Objective-C the . operator invokes getter/setter
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 		win.screen = [UIScreen mainScreen];
+#pragma clang diagnostic pop
 		win.rootViewController = ios_view_controller.view_controller;
 
 		[win makeKeyAndVisible];
@@ -298,7 +316,10 @@ void native_window::set_fullscreen_internal(bool enable)
 
 		this->ios_window.window.windowLevel = UIWindowLevelStatusBar;
 	} else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 		CGSize statusBarSize = [[UIApplication sharedApplication] statusBarFrame].size;
+#pragma clang diagnostic pop
 
 		if ([[[UIDevice currentDevice] systemVersion] floatValue] >= 7.0f) {
 			CGRect rect = this->ios_window.window.frame;
@@ -338,7 +359,10 @@ ruis::rect native_window::get_content_rect() const
 			)
 		);
 	} else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 		CGSize statusBarSize = [[UIApplication sharedApplication] statusBarFrame].size;
+#pragma clang diagnostic pop
 		return ruis::rect(
 			ruis::vec2(0, round(statusBarSize.height * scale)),
 			ruis::vec2(

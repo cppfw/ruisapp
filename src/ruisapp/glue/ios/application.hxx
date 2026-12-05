@@ -29,8 +29,10 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #ifdef RUISAPP_RENDER_METAL
 #	include "metal_window.hxx"
-#else
+#elif defined(RUISAPP_RENDER_OPENGLES)
 #	include "opengl_window.hxx"
+#else
+#	error "Unknown graphics API"
 #endif
 
 namespace {

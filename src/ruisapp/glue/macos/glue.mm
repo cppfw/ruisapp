@@ -30,8 +30,10 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #ifdef RUISAPP_RENDER_METAL
 #include <ruis/render/metal/context.hpp>
-#else
+#elif defined(RUISAPP_RENDER_OPENGL)
 #include <ruis/render/opengl/context.hpp>
+#else
+#error "Unknown graphics API"
 #endif
 
 #include "cocoa.hxx"
@@ -46,8 +48,10 @@ using namespace ruisapp;
 #include "application.cxx"
 #ifdef RUISAPP_RENDER_METAL
 #include "metal_window.cxx"
-#else
+#elif defined(RUISAPP_RENDER_OPENGL)
 #include "opengl_window.cxx"
+#else
+#error "Unknown graphics API"
 #endif
 
 int main(int argc, const char** argv){

@@ -295,7 +295,7 @@ else()
             NO_EXPORT
         )
 
-        if(APPLE)
+        if(APPLE AND NOT IOS)
             # link the Metal and Cocoa frameworks (MacOS)
             target_link_libraries(${PROJECT_NAME}-metal
                 PRIVATE
@@ -515,6 +515,15 @@ else()
                 XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "948FQ58W9M"
                 XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Automatic"
             )
+
+            if(IOS)
+                # use a custom Info.plist which declares a launch screen; without a launch screen
+                # ios runs the app in a small compatibility mode (320x480pt) scaled to the screen
+                # instead of natively filling the whole screen
+                set_target_properties(${PROJECT_NAME}-opengles-test PROPERTIES
+                    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios_info.plist.in"
+                )
+            endif()
         endif()
     endif()
 
@@ -531,8 +540,18 @@ else()
 
         if(APPLE)
             set_target_properties(${PROJECT_NAME}-metal-test PROPERTIES
+                MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.cppfw.${PROJECT_NAME}-metal-test"
                 XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "io.github.cppfw.${PROJECT_NAME}-metal-test"
             )
+
+            if(IOS)
+                # use a custom Info.plist which declares a launch screen; without a launch screen
+                # ios runs the app in a small compatibility mode (320x480pt) scaled to the screen
+                # instead of natively filling the whole screen
+                set_target_properties(${PROJECT_NAME}-metal-test PROPERTIES
+                    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios_info.plist.in"
+                )
+            endif()
         endif()
     endif()
 

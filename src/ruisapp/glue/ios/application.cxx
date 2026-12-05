@@ -36,9 +36,11 @@ ruis::real get_dots_per_inch()
 
 	ruis::real value;
 
-	if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
+	UIUserInterfaceIdiom idiom = [[UIDevice currentDevice] userInterfaceIdiom];
+
+	if (idiom == UIUserInterfaceIdiomPad) {
 		value = 132 * scale;
-	} else if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
+	} else if (idiom == UIUserInterfaceIdiomPhone) {
 		value = 163 * scale;
 	} else {
 		value = 160 * scale;
@@ -105,9 +107,11 @@ app_window& application_glue::make_window(ruisapp::window_parameters window_para
 		metal_layer, //
 		rendering_factory
 	);
-#else
+#elif defined(RUISAPP_RENDER_OPENGLES)
 	auto rendering_factory = utki::make_shared<ruis::render::opengles::factory>(ruis_native_window);
 	auto rendering_context = utki::make_shared<ruis::render::opengles::context>(ruis_native_window, rendering_factory);
+#else
+#	error "Unknown graphics API"
 #endif
 
 	auto common_render_objects = utki::make_shared<ruis::render::renderer::objects>(rendering_factory.get());
