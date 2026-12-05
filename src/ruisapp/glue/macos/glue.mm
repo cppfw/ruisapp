@@ -46,6 +46,8 @@ using namespace ruisapp;
 
 // include implementations
 #include "application.cxx"
+// shared Cocoa window/view base used by both the Metal and OpenGL backends
+#include "cocoa_window.cxx"
 #ifdef RUISAPP_RENDER_METAL
 #include "metal_window.cxx"
 #elif defined(RUISAPP_RENDER_OPENGL)

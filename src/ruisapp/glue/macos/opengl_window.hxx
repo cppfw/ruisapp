@@ -21,129 +21,15 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #pragma once
 
-#include <ruis/render/native_window.hpp>
-#include <utki/debug.hpp>
-
-#include "cocoa.hxx"
-
-#ifdef assert
-#	undef assert
-#endif
+#include "cocoa_window.hxx"
 
 namespace {
 class app_window;
 } // namespace
 
-@interface CocoaView : NSView {
-@public
-	app_window* window;
-	NSTrackingArea* ta;
-}
-
-- (id)initWithFrame:(NSRect)rect;
-- (void)dealloc;
-
-- (void)mouseDown:(NSEvent*)e;
-- (void)mouseUp:(NSEvent*)e;
-- (void)rightMouseDown:(NSEvent*)e;
-- (void)rightMouseUp:(NSEvent*)e;
-- (void)otherMouseDown:(NSEvent*)e;
-- (void)otherMouseUp:(NSEvent*)e;
-- (void)scrollWheel:(NSEvent*)e;
-
-- (void)mouseDragged:(NSEvent*)e;
-- (void)rightMouseDragged:(NSEvent*)e;
-- (void)otherMouseDragged:(NSEvent*)e;
-- (void)mouseMoved:(NSEvent*)e;
-- (void)mouseEntered:(NSEvent*)e;
-- (void)mouseExited:(NSEvent*)e;
-
-- (void)keyDown:(NSEvent*)e;
-- (void)keyUp:(NSEvent*)e;
-
-@end
-
-@interface CocoaWindow : NSWindow <NSWindowDelegate> {
-@public
-	CocoaView* view;
-}
-
-- (id)initWithContentRect:(NSRect)contentRect //
-				styleMask:(NSUInteger)windowStyle
-				  backing:(NSBackingStoreType)bufferingType
-					defer:(BOOL)deferCreation;
-- (void)dealloc;
-
-- (BOOL)canBecomeKeyWindow;
-- (BOOL)canBecomeMainWindow;
-- (BOOL)acceptsFirstResponder;
-
-- (void)windowDidResize:(NSNotification*)n;
-- (void)windowDidChangeScreen:(NSNotification*)n;
-- (BOOL)windowShouldClose:(id)sender;
-- (NSSize)windowWillResize:(NSWindow*)sender toSize:(NSSize)frameSize;
-
-- (void)init_stuff;
-
-@end
-
 namespace {
-class native_window : public ruis::render::native_window
+class native_window : public cocoa_window
 {
-	struct cocoa_window_wrapper {
-		CocoaWindow* const window;
-
-		cocoa_window_wrapper(
-			const ruisapp::window_parameters& window_params, //
-			bool visible
-		) :
-			window([&]() {
-				auto w = [[CocoaWindow alloc]
-					initWithContentRect:NSMakeRect(
-											0, //
-											0,
-											window_params.dims.x(),
-											window_params.dims.y()
-										)
-							  styleMask:(NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable |
-										 NSWindowStyleMaskClosable | NSWindowStyleMaskTitled)
-								backing:NSBackingStoreBuffered
-								  defer:NO];
-				if (!w) {
-					throw std::runtime_error(
-						"cocoa_window_wrapper::cocoa_window_wrapper(): failed to create cocoa window object"
-					);
-				}
-				return w;
-			}())
-		{
-			[this->window setTitle:[NSString stringWithUTF8String:window_params.title.c_str()]];
-
-			if (visible) {
-				[this->window makeKeyAndOrderFront:nil];
-				[this->window orderFrontRegardless];
-			}
-		}
-
-		cocoa_window_wrapper(const cocoa_window_wrapper&) = delete;
-		cocoa_window_wrapper& operator=(const cocoa_window_wrapper&) = delete;
-
-		cocoa_window_wrapper(cocoa_window_wrapper&&) = delete;
-		cocoa_window_wrapper& operator=(cocoa_window_wrapper&&) = delete;
-
-		~cocoa_window_wrapper()
-		{
-			// after releasing the cocoa window object, it still can be referenced from somewhere else,
-			// so to prevent forwarding input events to a destroyed ruisapp window, set the pointer to nullptr
-			this->window->view->window = nullptr;
-
-			// Remove window from screen
-			[this->window orderOut:nil];
-
-			[this->window release];
-		}
-	} cocoa_window;
-
 	struct opengl_context_wrapper {
 		NSOpenGLContext* const context;
 
@@ -206,24 +92,12 @@ class native_window : public ruis::render::native_window
 		}
 	} opengl_context;
 
-	r4::rectangle<int> before_fullscreen_window_rect{0, 0, 0, 0};
-
-	bool mouse_cursor_currently_visible = true;
-
-	ruis::vec2 cur_win_dims;
-
 public:
 	native_window(
 		const utki::version_duplet& gl_version, //
 		const ruisapp::window_parameters& window_params,
 		native_window* shared_gl_context_native_window
 	);
-
-	void set_app_window(app_window* w)
-	{
-		utki::assert(!this->cocoa_window.window->view->window, SL);
-		this->cocoa_window.window->view->window = w;
-	}
 
 	void bind_rendering_context() override
 	{
@@ -245,32 +119,6 @@ public:
 		// [this->opengl_context.context setValues:&swapInt forParameter:NSOpenGLContextParameterSwapInterval];
 	}
 
-	void set_mouse_cursor_visible(bool visible) override;
-
-	bool is_mouse_cursor_visible() const noexcept
-	{
-		return this->mouse_cursor_currently_visible;
-	}
-
-	const ruis::vec2& dims() const noexcept
-	{
-		return this->cur_win_dims;
-	}
-
-	r4::vector2<unsigned> get_dims() const noexcept override;
-
-	ruis::real get_scale() const noexcept;
-
-	ruis::real get_dpi() const noexcept;
-
-	void resize(const ruis::vec2& dims)
-	{
-		this->cur_win_dims = dims;
-
-		// after resizing window we need to update the OpenGL context
-		[this->opengl_context.context update];
-	}
-
-	void set_fullscreen_internal(bool enable) override;
+	void resize(const ruis::vec2& dims) override;
 };
 } // namespace
