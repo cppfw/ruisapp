@@ -28,9 +28,9 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include "../../application.hpp"
 
 #ifdef RUISAPP_RENDER_METAL
-#include "metal_window.hxx"
+#	include "metal_window.hxx"
 #else
-#include "opengl_window.hxx"
+#	include "opengl_window.hxx"
 #endif
 
 namespace {

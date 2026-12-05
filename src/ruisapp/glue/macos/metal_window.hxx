@@ -70,9 +70,9 @@ class app_window;
 }
 
 - (id)initWithContentRect:(NSRect)contentRect //
-					styleMask:(NSUInteger)windowStyle
-					  backing:(NSBackingStoreType)bufferingType
-						defer:(BOOL)deferCreation;
+				styleMask:(NSUInteger)windowStyle
+				  backing:(NSBackingStoreType)bufferingType
+					defer:(BOOL)deferCreation;
 - (void)dealloc;
 
 - (BOOL)canBecomeKeyWindow;
@@ -101,15 +101,15 @@ class native_window : public ruis::render::native_window
 			window([&]() {
 				auto w = [[CocoaWindow alloc]
 					initWithContentRect:NSMakeRect(
-												0, //
-												0,
-												window_params.dims.x(),
-												window_params.dims.y()
-											)
-						  styleMask:(NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable |
-											 NSWindowStyleMaskClosable | NSWindowStyleMaskTitled)
-							backing:NSBackingStoreBuffered
-							  defer:NO];
+											0, //
+											0,
+											window_params.dims.x(),
+											window_params.dims.y()
+										)
+							  styleMask:(NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable |
+										 NSWindowStyleMaskClosable | NSWindowStyleMaskTitled)
+								backing:NSBackingStoreBuffered
+								  defer:NO];
 				if (!w) {
 					throw std::runtime_error(
 						"cocoa_window_wrapper::cocoa_window_wrapper(): failed to create cocoa window object"
