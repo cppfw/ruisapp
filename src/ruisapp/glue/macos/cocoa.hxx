@@ -27,5 +27,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
 #import <Cocoa/Cocoa.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/QuartzCore.h>
 
 #pragma clang diagnostic pop

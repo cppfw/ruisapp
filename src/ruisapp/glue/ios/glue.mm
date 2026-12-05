@@ -31,12 +31,25 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include <sstream>
 #include <stdexcept>
 
+#ifdef RUISAPP_RENDER_METAL
+#include <ruis/render/metal/context.hpp>
+#include <ruis/render/metal/factory.hpp>
+#elif defined(RUISAPP_RENDER_OPENGLES)
 #include <ruis/render/opengles/context.hpp>
 #include <ruis/render/opengles/factory.hpp>
+#else
+#error "Unknown graphics API"
+#endif
 
 // include implementations
 #include "application.cxx"
-#include "window.cxx"
+#ifdef RUISAPP_RENDER_METAL
+#include "metal_window.cxx"
+#elif defined(RUISAPP_RENDER_OPENGLES)
+#include "opengl_window.cxx"
+#else
+#error "Unknown graphics API"
+#endif
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>{
 	std::unique_ptr<ruisapp::application> app;

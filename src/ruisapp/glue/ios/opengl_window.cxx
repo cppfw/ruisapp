@@ -19,7 +19,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 /* ================ LICENSE END ================ */
 
-#include "window.hxx"
+#include "opengl_window.hxx"
 
 #include "application.hxx"
 
@@ -61,6 +61,30 @@ void handle_mouse_move(
 	}
 
 	win->gui.send_mouse_move(pos, pointer_id);
+}
+} // namespace
+
+namespace {
+// Converts a touch location in the view's coordinate system to the GUI's coordinate system:
+// the GUI is rendered at the viewport, so the viewport's origin must be subtracted from the
+// touch location (expressed in pixels).
+ruis::vec2 touch_to_gui_pos(CGPoint p)
+{
+	auto& glue = get_glue();
+
+	auto* win = glue.get_window();
+	if (!win) {
+		return {};
+	}
+
+	float scale = [UIScreen mainScreen].scale;
+
+	auto content_rect = win->ruis_native_window.get().get_content_rect();
+
+	using std::round;
+	ruis::vec2 pos = round(ruis::vec2(p.x * scale, p.y * scale));
+	pos -= content_rect.p;
+	return pos;
 }
 } // namespace
 
@@ -175,15 +199,10 @@ void handle_mouse_move(
 
 - (void)touchesBegan:(NSSet*)touches withEvent:(UIEvent*)event
 {
-	float scale = [UIScreen mainScreen].scale;
-
 	for (UITouch* touch in touches) {
-		CGPoint p = [touch locationInView:self.view];
-
-		using std::round;
 		handle_mouse_button(
 			ruis::button_action::press, //
-			round(ruis::vec2(p.x * scale, p.y * scale)), // pos
+			touch_to_gui_pos([touch locationInView:self.view]), // pos
 			ruis::mouse_button::left,
 			0 // TODO: pointer id
 		);
@@ -192,14 +211,9 @@ void handle_mouse_move(
 
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
 {
-	float scale = [UIScreen mainScreen].scale;
-
 	for (UITouch* touch in touches) {
-		CGPoint p = [touch locationInView:self.view];
-
-		using std::round;
 		handle_mouse_move(
-			round(ruis::vec2(p.x * scale, p.y * scale)), // pos
+			touch_to_gui_pos([touch locationInView:self.view]), // pos
 			0 // TODO: pointer id
 		);
 	}
@@ -207,15 +221,10 @@ void handle_mouse_move(
 
 - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
 {
-	float scale = [UIScreen mainScreen].scale;
-
 	for (UITouch* touch in touches) {
-		CGPoint p = [touch locationInView:self.view];
-
-		using std::round;
 		handle_mouse_button(
 			ruis::button_action::release, //
-			round(ruis::vec2(p.x * scale, p.y * scale)), // pos
+			touch_to_gui_pos([touch locationInView:self.view]), // pos
 			ruis::mouse_button::left,
 			0 // TODO: pointer id
 		);

@@ -1,0 +1,374 @@
+/*
+ruisapp - ruis GUI adaptation layer
+
+Copyright (C) 2016-2025  Ivan Gagis <igagis@gmail.com>
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/* ================ LICENSE END ================ */
+
+#include "metal_window.hxx"
+
+#include "application.hxx"
+
+namespace {
+void handle_mouse_button(
+	ruis::button_action action, //
+	const ruis::vec2& pos,
+	ruis::mouse_button button,
+	unsigned pointer_id
+)
+{
+	auto& glue = get_glue();
+
+	auto* win = glue.get_window();
+	if (!win) {
+		return;
+	}
+
+	win->gui.send_mouse_button(
+		action, //
+		pos,
+		button,
+		pointer_id
+	);
+}
+} // namespace
+
+namespace {
+void handle_mouse_move(
+	const ruis::vec2& pos, //
+	unsigned pointer_id
+)
+{
+	auto& glue = get_glue();
+
+	auto* win = glue.get_window();
+	if (!win) {
+		return;
+	}
+
+	win->gui.send_mouse_move(pos, pointer_id);
+}
+} // namespace
+
+namespace {
+// Converts a touch location in the view's coordinate system to the GUI's coordinate system:
+// the GUI is rendered at the viewport, so the viewport's origin must be subtracted from the
+// touch location (expressed in pixels).
+ruis::vec2 touch_to_gui_pos(CGPoint p)
+{
+	auto& glue = get_glue();
+
+	auto* win = glue.get_window();
+	if (!win) {
+		return {};
+	}
+
+	float scale = [UIScreen mainScreen].scale;
+
+	auto content_rect = win->ruis_native_window.get().get_content_rect();
+
+	using std::round;
+	ruis::vec2 pos = round(ruis::vec2(p.x * scale, p.y * scale));
+	pos -= content_rect.p;
+	return pos;
+}
+} // namespace
+
+@implementation MetalView
+
+// UIView.layer is readonly, so the layer class has to be specified here;
+// then the view's layer will be a CAMetalLayer created by UIKit.
++ (Class)layerClass
+{
+	return [CAMetalLayer class];
+}
+
+- (id)initWithFrame:(CGRect)frame
+{
+	self = [super initWithFrame:frame];
+
+	if (!self) {
+		return nil;
+	}
+
+	self->metalLayer = (CAMetalLayer*)self.layer;
+	self->metalLayer.contentsScale = [[UIScreen mainScreen] scale];
+	self->metalLayer.frame = self.bounds;
+
+	return self;
+}
+
+@end
+
+@implementation RuisappViewController
+
+- (id)init
+{
+	self = [super init];
+
+	if (!self) {
+		return nil;
+	}
+
+	self->metalLayer = nil;
+	self->window = nil;
+	self->displayLink = nil;
+
+	return self;
+}
+
+- (void)loadView
+{
+	MetalView* view = [[MetalView alloc] initWithFrame:[UIScreen mainScreen].bounds];
+	self.view = view;
+	self->metalLayer = view->metalLayer;
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+	[super viewDidAppear:animated];
+
+	if (self->displayLink == nil) {
+		self->displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayLinkTick)];
+		[self->displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+	}
+}
+
+- (void)viewDidDisappear:(BOOL)animated
+{
+	[super viewDidDisappear:animated];
+
+	[self->displayLink invalidate];
+	self->displayLink = nil;
+}
+
+- (void)displayLinkTick
+{
+	[self update];
+}
+
+- (void)update
+{
+	if (!self->window) {
+		return;
+	}
+
+	auto& glue = get_glue();
+
+	// update the ruis loop (on_loop, updater) — the same as the GL-based iOS glue
+	ruisapp::application::inst().on_loop();
+	glue.updater.get().update();
+
+	// set the viewport from the window frame
+	auto& natwin = self->window->ruis_native_window.get();
+	auto content_rect = natwin.get_content_rect();
+	self->window->gui.set_viewport(content_rect);
+
+	// render
+	glue.render();
+}
+
+- (void)touchesBegan:(NSSet*)touches withEvent:(UIEvent*)event
+{
+	for (UITouch* touch in touches) {
+		handle_mouse_button(
+			ruis::button_action::press, //
+			touch_to_gui_pos([touch locationInView:self.view]), // pos
+			ruis::mouse_button::left,
+			0 // TODO: pointer id
+		);
+	}
+}
+
+- (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
+{
+	for (UITouch* touch in touches) {
+		handle_mouse_move(
+			touch_to_gui_pos([touch locationInView:self.view]), // pos
+			0 // TODO: pointer id
+		);
+	}
+}
+
+- (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
+{
+	for (UITouch* touch in touches) {
+		handle_mouse_button(
+			ruis::button_action::release, //
+			touch_to_gui_pos([touch locationInView:self.view]), // pos
+			ruis::mouse_button::left,
+			0 // TODO: pointer id
+		);
+	}
+}
+
+- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
+{
+	// TODO:
+}
+
+@end
+
+native_window::ios_metal_view_controller_wrapper::ios_metal_view_controller_wrapper() :
+	view_controller([&]() {
+		auto* vc = [[RuisappViewController alloc] init];
+
+		if (!vc) {
+			throw std::runtime_error(
+				"ios_metal_view_controller_wrapper::ios_metal_view_controller_wrapper(): could not create view controller"
+			);
+		}
+
+		// force the view to be created so that the Metal layer is available
+		(void)[vc view];
+
+		return vc;
+	}())
+{}
+
+native_window::ios_metal_view_controller_wrapper::~ios_metal_view_controller_wrapper()
+{
+	[this->view_controller release];
+}
+
+native_window::ios_window_wrapper::ios_window_wrapper(ios_metal_view_controller_wrapper& ios_view_controller) :
+	window([&]() {
+		auto* win = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
+
+		if (!win) {
+			throw std::runtime_error("failed to create a UIWindow");
+		}
+
+		utki::scope_exit scope_exit_window([&]() {
+			[win release];
+		});
+
+		// here in Objective-C the . operator invokes getter/setter
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+		win.screen = [UIScreen mainScreen];
+#pragma clang diagnostic pop
+		win.rootViewController = ios_view_controller.view_controller;
+
+		[win makeKeyAndVisible];
+
+		scope_exit_window.release();
+
+		return win;
+	}())
+{}
+
+native_window::ios_window_wrapper::~ios_window_wrapper()
+{
+	[this->window release];
+}
+
+native_window::native_window(
+	const utki::version_duplet& gl_version, //
+	ruisapp::window_parameters window_params
+) :
+	ios_view_controller(),
+	ios_window(this->ios_view_controller)
+{}
+
+void native_window::set_app_window(app_window* w)
+{
+	utki::assert(!this->ios_view_controller.view_controller->window, SL);
+	this->ios_view_controller.view_controller->window = w;
+}
+
+void native_window::swap_frame_buffers()
+{
+	// the Metal renderer presents the CAMetalDrawable itself; nothing to do here
+}
+
+void native_window::bind_rendering_context()
+{
+	// Metal has no global "current context"; nothing to bind
+}
+
+void native_window::set_fullscreen_internal(bool enable)
+{
+	// TODO: is needed?
+	// float scale = [[UIScreen mainScreen] scale];
+
+	using std::round;
+
+	if (enable) {
+		if ([[[UIDevice currentDevice] systemVersion] floatValue] >= 7.0f) {
+			CGRect rect = this->ios_window.window.frame;
+			this->ios_window.window.rootViewController.view.frame = rect;
+		}
+
+		this->ios_window.window.windowLevel = UIWindowLevelStatusBar;
+	} else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+		CGSize statusBarSize = [[UIApplication sharedApplication] statusBarFrame].size;
+#pragma clang diagnostic pop
+
+		if ([[[UIDevice currentDevice] systemVersion] floatValue] >= 7.0f) {
+			CGRect rect = this->ios_window.window.frame;
+			rect.origin.y += statusBarSize.height;
+			rect.size.height -= statusBarSize.height;
+			this->ios_window.window.rootViewController.view.frame = rect;
+		}
+
+		this->ios_window.window.windowLevel = UIWindowLevelNormal;
+	}
+}
+
+r4::vector2<unsigned> native_window::get_dims() const noexcept
+{
+	UIWindow* w = this->ios_window.window;
+
+	float scale = [[UIScreen mainScreen] scale];
+
+	return {
+		uint(round(w.frame.size.width * scale)), //
+		uint(round(w.frame.size.height * scale))
+	};
+}
+
+ruis::rect native_window::get_content_rect() const
+{
+	UIWindow* w = this->ios_window.window;
+
+	float scale = [[UIScreen mainScreen] scale];
+
+	if (this->is_fullscreen()) {
+		return ruis::rect(
+			ruis::vec2(0),
+			ruis::vec2(
+				round(w.frame.size.width * scale), //
+				round(w.frame.size.height * scale)
+			)
+		);
+	} else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+		CGSize statusBarSize = [[UIApplication sharedApplication] statusBarFrame].size;
+#pragma clang diagnostic pop
+		return ruis::rect(
+			ruis::vec2(0, round(statusBarSize.height * scale)),
+			ruis::vec2(
+				round(w.frame.size.width * scale), //
+				round((w.frame.size.height - statusBarSize.height) * scale)
+			)
+		);
+	}
+}

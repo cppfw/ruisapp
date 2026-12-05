@@ -29,7 +29,13 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include "../../application.hpp"
 
 #include "cocoa.hxx"
-#include "window.hxx"
+#ifdef RUISAPP_RENDER_METAL
+#	include "metal_window.hxx"
+#elif defined(RUISAPP_RENDER_OPENGL)
+#	include "opengl_window.hxx"
+#else
+#	error "Unknown graphics API"
+#endif
 
 namespace {
 class app_window : public ruisapp::window
@@ -51,7 +57,11 @@ class application_glue : public utki::destructable
 {
 	const utki::version_duplet gl_version;
 
+#ifdef RUISAPP_RENDER_OPENGL
+	// the opengl backend shares a single GL context between all the windows, the context
+	// is created by this (hidden) window and passed to the other windows
 	const utki::shared_ref<native_window> shared_gl_context_native_window;
+#endif
 	const utki::shared_ref<const ruis::render::factory> render_factory;
 	const utki::shared_ref<const ruis::render::factory::shaders> common_shaders;
 	const utki::shared_ref<const ruis::render::renderer::objects> common_render_objects;
