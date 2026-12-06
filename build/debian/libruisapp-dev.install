@@ -1,5 +1,4 @@
 usr/bin/ruis_probe
-usr/bin/ruis_probe-dbg
 usr/include
 usr/lib/pkgconfig
 usr/lib/lib*.so

@@ -7,9 +7,7 @@ cmake_minimum_required(VERSION 3.4.1)
 set(name ruisapp)
 project(${name})
 
-file(GLOB_RECURSE srcs "../../../src/*.cpp")
-# the ruis_probe tool is not built for android
-list(FILTER srcs EXCLUDE REGEX ".*src/probe/.*")
+file(GLOB_RECURSE srcs "../../../src/ruisapp/*.cpp")
 
 include(${ANDROID_GRADLE_NATIVE_BUNDLE_PLUGIN_MK})
 

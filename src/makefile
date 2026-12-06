@@ -166,11 +166,13 @@ ruisapp_rules :=
 # NOTE: ruis_probe is not needed on iOS, Android and Emscripten, the probe
 # server is not available on those platforms (see probe_server.cpp).
 # The makefile based build does not target iOS and Android at all, so the only
-# relevant guard here is the emscripten one.
-ifneq ($(config), emsc)
-    define ruis_probe_rules
-        $$(eval $$(prorab-clear-this-vars))
+# relevant guards here are the emscripten and dbg ones: the tool is not needed
+# on emscripten, and there is no point shipping a debug build of it.
+# clear the variables regardless of the guards, it does no harm.
+$(eval $(prorab-clear-this-vars))
 
+ifeq ($(filter emsc dbg,$(config)),)
+    define ruis_probe_rules
         $$(eval $$(call prorab-config, ../config))
 
         this_name := ruis_probe$$(this_dbg)

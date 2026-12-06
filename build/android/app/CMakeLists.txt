@@ -9,10 +9,8 @@ project(${name})
 
 file(GLOB_RECURSE srcs
         "../../../tests/app/*.cpp"
-        "../../../src/*.cpp"
+        "../../../src/ruisapp/*.cpp"
 )
-# the ruis_probe tool is not built for android
-list(FILTER srcs EXCLUDE REGEX ".*src/probe/.*")
 
 include(${ANDROID_GRADLE_NATIVE_BUNDLE_PLUGIN_MK})
 
