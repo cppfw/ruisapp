@@ -11,3 +11,7 @@
 For installation instructions see link:wiki/installation.adoc[WiKi]
 
 For basic usage example see `examples/basic` directory.
+
+The library includes a TCP application probe server (see
+link:doc/probe.md[doc/probe.md]) and a companion **ruis_probe** command line
+tool which sends probe commands to a running application from the command line.

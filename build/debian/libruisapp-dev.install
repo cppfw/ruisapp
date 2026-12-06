@@ -1,3 +1,4 @@
+usr/bin/ruis_probe
 usr/include
 usr/lib/pkgconfig
 usr/lib/lib*.so

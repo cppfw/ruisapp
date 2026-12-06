@@ -9,7 +9,7 @@ project(${name})
 
 file(GLOB_RECURSE srcs
         "../../../tests/app/*.cpp"
-        "../../../src/*.cpp"
+        "../../../src/ruisapp/*.cpp"
 )
 
 include(${ANDROID_GRADLE_NATIVE_BUNDLE_PLUGIN_MK})
