@@ -181,7 +181,17 @@ utki::unique_ref<fsif::file> ruisapp::application::get_res_file(std::string_view
 
 void ruisapp::application::quit() noexcept
 {
-	// TODO:
+	// Intentionally a no-op on iOS: iOS has no concept of application exit.
+	// The application lifecycle is managed by the OS, and the main run loop
+	// (driven by UIApplicationMain()) does not return until the system
+	// terminates the app, so there is no main loop iteration that a quit
+	// request could terminate.
+	//
+	// A bare exit(0) call is deliberately not used here: it aborts the process
+	// without running the applicationWillTerminate: lifecycle callback and
+	// without destroying the application object (which is owned by the
+	// AppDelegate), so the Metal/GL contexts, windows, and other resources
+	// would not be released cleanly.
 }
 
 void ruisapp::application::poke() noexcept
