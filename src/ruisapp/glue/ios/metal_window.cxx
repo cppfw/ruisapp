@@ -332,16 +332,13 @@ void native_window::set_fullscreen_internal(bool enable)
 
 		this->ios_window.window.windowLevel = UIWindowLevelStatusBar;
 	} else {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-		CGSize statusBarSize = [[UIApplication sharedApplication] statusBarFrame].size;
-#pragma clang diagnostic pop
-
 		if ([[[UIDevice currentDevice] systemVersion] floatValue] >= 7.0f) {
-			CGRect rect = this->ios_window.window.frame;
-			rect.origin.y += statusBarSize.height;
-			rect.size.height -= statusBarSize.height;
-			this->ios_window.window.rootViewController.view.frame = rect;
+			// the view must fill the whole window even in the non-fullscreen state;
+			// the status-bar inset is applied by the viewport returned from
+			// get_content_rect() (which touch_to_gui_pos() accounts for as well), so
+			// shifting the view's frame here too would offset the content twice and
+			// make it slide further down on every fullscreen toggle
+			this->ios_window.window.rootViewController.view.frame = this->ios_window.window.frame;
 		}
 
 		this->ios_window.window.windowLevel = UIWindowLevelNormal;
