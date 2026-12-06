@@ -27,7 +27,13 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #include "../../application.hpp"
 
-#include "window.hxx"
+#ifdef RUISAPP_RENDER_METAL
+#	include "metal_window.hxx"
+#elif defined(RUISAPP_RENDER_OPENGLES)
+#	include "opengl_window.hxx"
+#else
+#	error "Unknown graphics API"
+#endif
 
 namespace {
 class app_window : public ruisapp::window

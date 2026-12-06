@@ -21,8 +21,15 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #include "application.hxx"
 
-#include <ruis/render/opengl/context.hpp>
-#include <ruis/render/opengl/factory.hpp>
+#ifdef RUISAPP_RENDER_METAL
+#	include <ruis/render/metal/context.hpp>
+#	include <ruis/render/metal/factory.hpp>
+#elif defined(RUISAPP_RENDER_OPENGL)
+#	include <ruis/render/opengl/context.hpp>
+#	include <ruis/render/opengl/factory.hpp>
+#else
+#	error "Unknown graphics API"
+#endif
 #include <ruis/widget/widget.hpp>
 
 namespace {
@@ -87,6 +94,14 @@ void app_window::resize(const ruis::vec2& dims)
 
 application_glue::application_glue(const utki::version_duplet& gl_version) :
 	gl_version(gl_version),
+#ifdef RUISAPP_RENDER_METAL
+	render_factory([&]() {
+		utki::logcat_debug("application_glue::application_glue(): creating metal render factory", '\n');
+		auto c = utki::make_shared<ruis::render::metal::factory>();
+		utki::logcat_debug("application_glue::application_glue(): metal render factory created", '\n');
+		return c;
+	}()),
+#elif defined(RUISAPP_RENDER_OPENGL)
 	shared_gl_context_native_window(utki::make_shared<native_window>(
 		this->gl_version,
 		ruisapp::window_parameters{
@@ -101,6 +116,9 @@ application_glue::application_glue(const utki::version_duplet& gl_version) :
 		utki::logcat_debug("application_glue::application_glue(): shared gl context created", '\n');
 		return c;
 	}()),
+#else
+#	error "Unknown graphics API"
+#endif
 	common_shaders(this->render_factory.get().make_shaders()),
 	common_render_objects(utki::make_shared<ruis::render::renderer::objects>(this->render_factory.get())),
 	ruis_resource_loader( //
@@ -118,6 +136,26 @@ application_glue::application_glue(const utki::version_duplet& gl_version) :
 
 ruisapp::window& application_glue::make_window(ruisapp::window_parameters window_params)
 {
+#ifdef RUISAPP_RENDER_METAL
+	auto ruis_native_window = utki::make_shared<native_window>(
+		this->gl_version, //
+		window_params
+	);
+
+	auto& natwin = ruis_native_window.get();
+
+	auto raw_layer = natwin.current_metal_layer();
+	if (raw_layer == nullptr) {
+		throw std::runtime_error("macos metal application: CAMetalLayer is not available");
+	}
+	auto& metal_layer = *reinterpret_cast<CA::MetalLayer*>(raw_layer);
+
+	auto renderer_context = utki::make_shared<ruis::render::metal::context>(
+		ruis_native_window, //
+		metal_layer, //
+		this->render_factory
+	);
+#elif defined(RUISAPP_RENDER_OPENGL)
 	auto ruis_native_window = utki::make_shared<native_window>(
 		this->gl_version, //
 		window_params,
@@ -126,6 +164,14 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 
 	auto& natwin = ruis_native_window.get();
 
+	auto renderer_context = utki::make_shared<ruis::render::opengl::context>(
+		ruis_native_window, //
+		this->render_factory
+	);
+#else
+#	error "Unknown graphics API"
+#endif
+
 	auto ruis_context = utki::make_shared<ruis::context>(ruis::context::parameters{
 		.post_to_ui_thread_function =
 			[this](std::function<void()> a) {
@@ -133,7 +179,7 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 			},
 		.updater = this->updater,
 		.renderer = utki::make_shared<ruis::render::renderer>(
-			utki::make_shared<ruis::render::opengl::context>(ruis_native_window, this->render_factory), //
+			renderer_context, //
 			this->common_shaders,
 			this->common_render_objects
 		),

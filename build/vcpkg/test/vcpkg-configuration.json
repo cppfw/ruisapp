@@ -8,7 +8,7 @@
       {
         "kind": "git",
         "repository": "https://github.com/cppfw/vcpkg-repo/",
-        "baseline": "3b563f40b41ca833528067c284c6757e8e33edab",
+        "baseline": "cbe382092c1526596530942624014a6df0726578",
         "reference": "main",
         "packages": [
           "myci",
@@ -29,6 +29,7 @@
           "veg",
           "ruis-render-opengl",
           "ruis-render-opengles",
+          "ruis-render-metal",
           "ruis-render-vulkan",
           "ruis-render-directx"
         ]

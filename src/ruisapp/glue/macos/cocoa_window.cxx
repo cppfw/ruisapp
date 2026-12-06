@@ -19,9 +19,9 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 /* ================ LICENSE END ================ */
 
-#include "window.hxx"
+#include "cocoa_window.hxx"
 
-#include <GL/glew.h>
+#include <stdexcept>
 
 #include "key_code.map.hxx"
 
@@ -51,9 +51,7 @@ void handle_mouse_button(
 		0
 	);
 }
-} // namespace
 
-namespace {
 void handle_mouse_move(
 	NSEvent* e, //
 	app_window& w
@@ -69,16 +67,12 @@ void handle_mouse_move(
 	pos *= natwin.get_scale();
 	pos = round(pos);
 
-	// utki::logcat_debug("mouse move pos = ", pos, '\n');
-
 	w.gui.send_mouse_move(
 		pos, //
 		0 // pointer id
 	);
 }
-} // namespace
 
-namespace {
 void handle_mouse_hover(
 	bool is_hovered, //
 	app_window& w
@@ -92,16 +86,12 @@ void handle_mouse_hover(
 		}
 	}
 
-	utki::logcat_debug("window mouse hovered: ", is_hovered, '\n');
-
 	w.gui.send_mouse_hover(
 		is_hovered, //
 		0 // pointer id
 	);
 }
-} // namespace
 
-namespace {
 void handle_key_event(
 	ruis::button_action action, //
 	ruis::key key_code,
@@ -113,9 +103,7 @@ void handle_key_event(
 		key_code
 	);
 }
-} // namespace
 
-namespace {
 void handle_character_input(
 	NSEvent* e, //
 	ruis::key key,
@@ -157,27 +145,22 @@ void handle_character_input(
 }
 } // namespace
 
-@implementation CocoaView
+@implementation ruis_view
 
 - (id)initWithFrame:(NSRect)rect
 {
-	utki::log_debug([&](auto& o) {
-		o << "CocoaView::initWithFrame(): enter" << std::endl;
-	});
 	self = [super initWithFrame:rect];
 	if (!self) {
 		return nil;
 	}
 	self->window = nullptr;
+
 	self->ta = [[NSTrackingArea alloc] initWithRect:rect
 											options:(NSTrackingActiveAlways | NSTrackingInVisibleRect |
 													 NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved)
 											  owner:self
 										   userInfo:nil];
 	[self addTrackingArea:self->ta];
-	utki::log_debug([&](auto& o) {
-		o << "CocoaView::initWithFrame(): exit" << std::endl;
-	});
 	return self;
 }
 
@@ -189,118 +172,60 @@ void handle_character_input(
 
 - (void)mouseDown:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "left mouse button down!" << std::endl;
-	});
-
 	if (!self->window) {
 		return;
 	}
 
-	handle_mouse_button(
-		e, //
-		ruis::button_action::press,
-		ruis::mouse_button::left,
-		*self->window
-	);
+	handle_mouse_button(e, ruis::button_action::press, ruis::mouse_button::left, *self->window);
 }
 
 - (void)mouseUp:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "left mouse button up!" << std::endl;
-	});
-
 	if (!self->window) {
 		return;
 	}
 
-	handle_mouse_button(
-		e, //
-		ruis::button_action::release,
-		ruis::mouse_button::left,
-		*self->window
-	);
+	handle_mouse_button(e, ruis::button_action::release, ruis::mouse_button::left, *self->window);
 }
 
 - (void)rightMouseDown:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "right mouse button down!" << std::endl;
-	});
-
 	if (!self->window) {
 		return;
 	}
 
-	handle_mouse_button(
-		e, //
-		ruis::button_action::press,
-		ruis::mouse_button::right,
-		*self->window
-	);
+	handle_mouse_button(e, ruis::button_action::press, ruis::mouse_button::right, *self->window);
 }
 
 - (void)rightMouseUp:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "right mouse button up!" << std::endl;
-	});
-
 	if (!self->window) {
 		return;
 	}
 
-	handle_mouse_button(
-		e, //
-		ruis::button_action::release,
-		ruis::mouse_button::right,
-		*self->window
-	);
+	handle_mouse_button(e, ruis::button_action::release, ruis::mouse_button::right, *self->window);
 }
 
 - (void)otherMouseDown:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "middle mouse button down!" << std::endl;
-	});
-
 	if (!self->window) {
 		return;
 	}
 
-	handle_mouse_button(
-		e, //
-		ruis::button_action::press,
-		ruis::mouse_button::middle,
-		*self->window
-	);
+	handle_mouse_button(e, ruis::button_action::press, ruis::mouse_button::middle, *self->window);
 }
 
 - (void)otherMouseUp:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "middle mouse button up!" << std::endl;
-	});
-
 	if (!self->window) {
 		return;
 	}
 
-	handle_mouse_button(
-		e, //
-		ruis::button_action::release,
-		ruis::mouse_button::middle,
-		*self->window
-	);
+	handle_mouse_button(e, ruis::button_action::release, ruis::mouse_button::middle, *self->window);
 }
 
 - (void)scrollWheel:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "mouse wheel!" << std::endl;
-	});
-
 	if (!self->window) {
 		return;
 	}
@@ -319,106 +244,59 @@ void handle_character_input(
 			return;
 		}
 
-		handle_mouse_button(
-			e, //
-			ruis::button_action::press,
-			button,
-			*self->window
-		);
-
-		handle_mouse_button(
-			e, //
-			ruis::button_action::release,
-			button,
-			*self->window
-		);
-	} else {
-		utki::log_debug([&](auto& o) {
-			o << "mouse wheel: precise scrolling deltas, UNIMPLEMENTED!!!!!" << std::endl;
-		});
+		handle_mouse_button(e, ruis::button_action::press, button, *self->window);
+		handle_mouse_button(e, ruis::button_action::release, button, *self->window);
 	}
 }
 
 - (void)mouseMoved:(NSEvent*)e
 {
-	// utki::log_debug([&](auto& o) {
-	// 	o << "mouse moved!" << std::endl;
-	// });
-
 	if (!self->window) {
 		return;
 	}
 
-	handle_mouse_move(
-		e, //
-		*self->window
-	);
+	handle_mouse_move(e, *self->window);
 }
 
 - (void)mouseDragged:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "mouse left dragged!" << std::endl;
-	});
 	[self mouseMoved:e];
 }
 
 - (void)rightMouseDragged:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "mouse right dragged!" << std::endl;
-	});
 	[self mouseMoved:e];
 }
 
 - (void)otherMouseDragged:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "mouse middle dragged!" << std::endl;
-	});
 	[self mouseMoved:e];
 }
 
 - (void)mouseEntered:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "mouse enter!" << std::endl;
-	});
 	[[self window] setAcceptsMouseMovedEvents:YES];
 
 	if (!self->window) {
 		return;
 	}
 
-	handle_mouse_hover(
-		true, //
-		*self->window
-	);
+	handle_mouse_hover(true, *self->window);
 }
 
 - (void)mouseExited:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "mouse exit!" << std::endl;
-	});
 	[[self window] setAcceptsMouseMovedEvents:NO];
 
 	if (!self->window) {
 		return;
 	}
 
-	handle_mouse_hover(
-		false, //
-		*self->window
-	);
+	handle_mouse_hover(false, *self->window);
 }
 
 - (void)keyDown:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "key down!" << std::endl;
-	});
-
 	if (!self->window) {
 		return;
 	}
@@ -427,33 +305,16 @@ void handle_character_input(
 	ruis::key key = key_code_map[kc];
 
 	if ([e isARepeat] == YES) {
-		handle_character_input(
-			e, //
-			key,
-			*self->window
-		);
+		handle_character_input(e, key, *self->window);
 		return;
 	}
 
-	handle_key_event(
-		ruis::button_action::press, //
-		key,
-		*self->window
-	);
-
-	handle_character_input(
-		e, //
-		key,
-		*self->window
-	);
+	handle_key_event(ruis::button_action::press, key, *self->window);
+	handle_character_input(e, key, *self->window);
 }
 
 - (void)keyUp:(NSEvent*)e
 {
-	utki::log_debug([&](auto& o) {
-		o << "key up!" << std::endl;
-	});
-
 	if (!self->window) {
 		return;
 	}
@@ -461,11 +322,7 @@ void handle_character_input(
 	std::uint8_t kc = [e keyCode];
 	ruis::key key = key_code_map[kc];
 
-	handle_key_event(
-		ruis::button_action::release, //
-		key,
-		*self->window
-	);
+	handle_key_event(ruis::button_action::release, key, *self->window);
 }
 
 @end
@@ -476,18 +333,16 @@ void handle_character_input(
 				styleMask:(NSUInteger)windowStyle
 				  backing:(NSBackingStoreType)bufferingType
 					defer:(BOOL)deferCreation
+				viewClass:(Class)viewClass
 {
 	self = [super initWithContentRect:contentRect styleMask:windowStyle backing:bufferingType defer:deferCreation];
 	if (!self) {
 		return nil;
 	}
 
-	// TODO: remove commented code?
-	//	[self setLevel:NSFloatingWindowLevel];
-
 	[self setLevel:NSNormalWindowLevel];
 
-	self->view = [[CocoaView alloc] initWithFrame:[self frameRectForContentRect:contentRect]];
+	self->view = [[viewClass alloc] initWithFrame:[self frameRectForContentRect:contentRect]];
 	[self setContentView:self->view];
 
 	[self init_stuff];
@@ -503,31 +358,23 @@ void handle_character_input(
 - (void)init_stuff
 {
 	[self makeFirstResponder:self->view];
+	// windowDidResize: and windowDidChangeScreen: are NSWindowDelegate methods:
+	// AppKit calls them as soon as the delegate is set, so there is no need to
+	// register for these notifications manually. Doing so would accumulate
+	// duplicate observers, as init_stuff is also called on every fullscreen toggle.
 	[self setDelegate:self];
 	[self makeKeyWindow];
 	[self makeMainWindow];
-
-	// Register for screen change notifications
-	[[NSNotificationCenter defaultCenter] addObserver:self
-											 selector:@selector(windowDidChangeScreen:)
-												 name:NSWindowDidChangeScreenNotification
-											   object:self];
 }
 
 - (void)dealloc
 {
-	// Unregister from notifications
-	[[NSNotificationCenter defaultCenter] removeObserver:self name:NSWindowDidChangeScreenNotification object:self];
 	[self->view release];
 	[super dealloc];
 }
 
 - (void)windowDidResize:(NSNotification*)n
 {
-	utki::log_debug([&](auto& o) {
-		o << "window resize!!!!" << std::endl;
-	});
-
 	auto* w = self->view->window;
 
 	if (!w) {
@@ -545,10 +392,6 @@ void handle_character_input(
 
 - (void)windowDidChangeScreen:(NSNotification*)n
 {
-	utki::log_debug([&](auto& o) {
-		o << "window changed screen!!!!" << std::endl;
-	});
-
 	auto* w = self->view->window;
 
 	if (!w) {
@@ -572,14 +415,9 @@ void handle_character_input(
 
 - (BOOL)windowShouldClose:(id)sender
 {
-	utki::log_debug([&](auto& o) {
-		o << "window wants to close!!!!" << std::endl;
-	});
-
 	auto* w = self->view->window;
 
 	if (!w) {
-		// TODO: what does this NO mean?
 		return NO;
 	}
 
@@ -589,13 +427,11 @@ void handle_character_input(
 		natwin.close_handler();
 	}
 
-	// TODO: what does this NO mean?
 	return NO;
 }
 
 - (BOOL)canBecomeKeyWindow
 {
-	// This is needed for window without title bar to be able to get key events
 	return YES;
 }
 
@@ -611,82 +447,71 @@ void handle_character_input(
 
 @end
 
-native_window::native_window(
-	const utki::version_duplet& gl_version, //
-	const ruisapp::window_parameters& window_params,
-	native_window* shared_gl_context_native_window
+namespace {
+cocoa_window_wrapper::cocoa_window_wrapper(
+	const ruisapp::window_parameters& window_params, //
+	Class viewClass, //
+	bool visible
 ) :
-	cocoa_window(
-		window_params, //
-		shared_gl_context_native_window != nullptr
-	),
-	opengl_context(
-		window_params, //
-		shared_gl_context_native_window ? shared_gl_context_native_window->opengl_context.context
-										: nullptr // no shared context
-	),
-	cur_win_dims(window_params.dims.to<ruis::real>())
+	window([&]() {
+		auto w =
+			[[CocoaWindow alloc] initWithContentRect:NSMakeRect(
+														 0, //
+														 0,
+														 window_params.dims.x(),
+														 window_params.dims.y()
+													 )
+										   styleMask:(NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable |
+													  NSWindowStyleMaskClosable | NSWindowStyleMaskTitled)
+											 backing:NSBackingStoreBuffered
+											   defer:NO
+										   viewClass:viewClass];
+		if (!w) {
+			throw std::runtime_error(
+				"cocoa_window_wrapper::cocoa_window_wrapper(): failed to create cocoa window object"
+			);
+		}
+		return w;
+	}())
 {
-	[this->opengl_context.context setView:[this->cocoa_window.window contentView]];
+	[this->window setTitle:[NSString stringWithUTF8String:window_params.title.c_str()]];
 
-	// if there are no any GL contexts current, then set this one
-	if ([NSOpenGLContext currentContext] == nil) {
-		[this->opengl_context.context makeCurrentContext];
-	}
-	if (glewInit() != GLEW_OK) {
-		throw std::runtime_error("GLEW initialization failed");
-	}
-}
-
-void native_window::set_mouse_cursor_visible(bool visible)
-{
 	if (visible) {
-		[NSCursor unhide];
-	} else {
-		[NSCursor hide];
+		[this->window makeKeyAndOrderFront:nil];
+		[this->window orderFrontRegardless];
 	}
-	this->mouse_cursor_currently_visible = visible;
 }
 
-void native_window::set_fullscreen_internal(bool enable)
+cocoa_window_wrapper::~cocoa_window_wrapper()
 {
-	if (enable) {
-		// save old window size
-		NSRect rect = [this->cocoa_window.window frame];
-		this->before_fullscreen_window_rect.p.x() = rect.origin.x;
-		this->before_fullscreen_window_rect.p.y() = rect.origin.y;
-		this->before_fullscreen_window_rect.d.x() = rect.size.width;
-		this->before_fullscreen_window_rect.d.y() = rect.size.height;
+	// after releasing the cocoa window object, it still can be referenced from somewhere else,
+	// so to prevent forwarding input events to a destroyed ruisapp window, set the pointer to nullptr
+	this->window->view->window = nullptr;
 
-		[this->cocoa_window.window setStyleMask:([this->cocoa_window.window styleMask] &
-												 (~(NSWindowStyleMaskTitled | NSWindowStyleMaskResizable)))];
+	// Remove window from screen
+	[this->window orderOut:nil];
 
-		[this->cocoa_window.window //
-			setFrame:[[NSScreen mainScreen] frame]
-			 display:YES
-			 animate:NO];
-		[this->cocoa_window.window setLevel:NSScreenSaverWindowLevel];
-	} else {
-		[this->cocoa_window.window setStyleMask:([this->cocoa_window.window styleMask] | NSWindowStyleMaskTitled |
-												 NSWindowStyleMaskResizable)];
-
-		NSRect oldFrame;
-		oldFrame.origin.x = this->before_fullscreen_window_rect.p.x();
-		oldFrame.origin.y = this->before_fullscreen_window_rect.p.y();
-		oldFrame.size.width = this->before_fullscreen_window_rect.d.x();
-		oldFrame.size.height = this->before_fullscreen_window_rect.d.y();
-
-		[this->cocoa_window.window //
-			setFrame:oldFrame
-			 display:YES
-			 animate:NO];
-		[this->cocoa_window.window setLevel:NSNormalWindowLevel];
-	}
-
-	[this->cocoa_window.window init_stuff];
+	[this->window release];
 }
 
-r4::vector2<unsigned> native_window::get_dims() const noexcept
+cocoa_window::cocoa_window(
+	const ruisapp::window_parameters& window_params, //
+	Class viewClass, //
+	bool visible
+) :
+	win(window_params, //
+		viewClass, //
+		visible),
+	cur_win_dims(window_params.dims.to<ruis::real>())
+{}
+
+void cocoa_window::set_app_window(app_window* w)
+{
+	utki::assert(!this->win.window->view->window, SL);
+	this->win.window->view->window = w;
+}
+
+r4::vector2<unsigned> cocoa_window::get_dims() const noexcept
 {
 	auto scale = this->get_scale();
 	using std::round;
@@ -696,13 +521,13 @@ r4::vector2<unsigned> native_window::get_dims() const noexcept
 	};
 }
 
-ruis::real native_window::get_scale() const noexcept
+ruis::real cocoa_window::get_scale() const noexcept
 {
-	NSScreen* screen = [this->cocoa_window.window screen];
+	NSScreen* screen = [this->win.window screen];
 	return ruis::real([screen backingScaleFactor]);
 }
 
-ruis::real native_window::get_dpi() const noexcept
+ruis::real cocoa_window::get_dpi() const noexcept
 {
 	NSScreen* screen = [NSScreen mainScreen];
 	NSDictionary* description = [screen deviceDescription];
@@ -717,3 +542,57 @@ ruis::real native_window::get_dpi() const noexcept
 	value *= 2.54f;
 	return value;
 }
+
+void cocoa_window::set_mouse_cursor_visible(bool visible)
+{
+	if (visible) {
+		[NSCursor unhide];
+	} else {
+		[NSCursor hide];
+	}
+	this->mouse_cursor_currently_visible = visible;
+}
+
+void cocoa_window::set_fullscreen_internal(bool enable)
+{
+	if (enable) {
+		// save old window size
+		NSRect rect = [this->win.window frame];
+		this->before_fullscreen_window_rect.p.x() = rect.origin.x;
+		this->before_fullscreen_window_rect.p.y() = rect.origin.y;
+		this->before_fullscreen_window_rect.d.x() = rect.size.width;
+		this->before_fullscreen_window_rect.d.y() = rect.size.height;
+
+		[this->win.window
+			setStyleMask:([this->win.window styleMask] & (~(NSWindowStyleMaskTitled | NSWindowStyleMaskResizable)))];
+
+		[this->win.window //
+			setFrame:[[NSScreen mainScreen] frame]
+			 display:YES
+			 animate:NO];
+		[this->win.window setLevel:NSScreenSaverWindowLevel];
+	} else {
+		[this->win.window
+			setStyleMask:([this->win.window styleMask] | NSWindowStyleMaskTitled | NSWindowStyleMaskResizable)];
+
+		NSRect oldFrame;
+		oldFrame.origin.x = this->before_fullscreen_window_rect.p.x();
+		oldFrame.origin.y = this->before_fullscreen_window_rect.p.y();
+		oldFrame.size.width = this->before_fullscreen_window_rect.d.x();
+		oldFrame.size.height = this->before_fullscreen_window_rect.d.y();
+
+		[this->win.window //
+			setFrame:oldFrame
+			 display:YES
+			 animate:NO];
+		[this->win.window setLevel:NSNormalWindowLevel];
+	}
+
+	[this->win.window init_stuff];
+}
+
+void cocoa_window::resize(const ruis::vec2& dims)
+{
+	this->cur_win_dims = dims;
+}
+} // namespace
