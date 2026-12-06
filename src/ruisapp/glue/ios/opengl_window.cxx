@@ -193,6 +193,12 @@ ruis::vec2 touch_to_gui_pos(CGPoint p)
 	// set the GL viewport
 	self->window->gui.set_viewport(content_rect);
 
+	// GLKView resets the GL viewport to cover the whole drawable before every drawInRect: call,
+	// while gui::set_viewport() only pushes the viewport to the renderer when the rect changes.
+	// Therefore the viewport must be pushed to the renderer on every frame.
+	auto& ren_ctx = self->window->gui.ctx().ren().ctx();
+	ren_ctx.set_viewport(content_rect.to<uint32_t>());
+
 	auto& glue = get_glue();
 	glue.render();
 }
@@ -355,46 +361,22 @@ void native_window::set_fullscreen_internal(bool enable)
 	// TODO: is needed?
 	// float scale = [[UIScreen mainScreen] scale];
 
-	using std::round;
-
 	if (enable) {
 		if ([[[UIDevice currentDevice] systemVersion] floatValue] >= 7.0f) {
 			CGRect rect = this->ios_window.window.frame;
 			this->ios_window.window.rootViewController.view.frame = rect;
 		}
 
-		// TODO: this was setting the viewport, is something still needed here?
-		// update_window_rect(
-		// 		ruis::rect(
-		// 				ruis::vec2(0),
-		// 				ruis::vec2(
-		// 						round(this->ios_window.window.frame.size.width * scale),
-		// 						round(this->ios_window.window.frame.size.height * scale)
-		// 					)
-		// 			)
-		// 	);
-
 		this->ios_window.window.windowLevel = UIWindowLevelStatusBar;
 	} else {
-		CGSize statusBarSize = [[UIApplication sharedApplication] statusBarFrame].size;
-
 		if ([[[UIDevice currentDevice] systemVersion] floatValue] >= 7.0f) {
-			CGRect rect = this->ios_window.window.frame;
-			rect.origin.y += statusBarSize.height;
-			rect.size.height -= statusBarSize.height;
-			this->ios_window.window.rootViewController.view.frame = rect;
+			// the view must fill the whole window even in the non-fullscreen state;
+			// the status-bar inset is applied by the viewport returned from
+			// get_content_rect() (which touch_to_gui_pos() accounts for as well), so
+			// shifting the view's frame here too would offset the content twice and
+			// make it slide further down on every fullscreen toggle
+			this->ios_window.window.rootViewController.view.frame = this->ios_window.window.frame;
 		}
-
-		// TODO: this was setting the viewport, is something still needed here?
-		// update_window_rect(
-		// 		ruis::rect(
-		// 				ruis::vec2(0),
-		// 				ruis::vec2(
-		// 						round(this->ios_window.window.frame.size.width * scale),
-		// 						round((this->ios_window.window.frame.size.height - statusBarSize.height) * scale)
-		// 					)
-		// 			)
-		// 	);
 
 		this->ios_window.window.windowLevel = UIWindowLevelNormal;
 	}
@@ -427,10 +409,12 @@ ruis::rect native_window::get_content_rect() const
 			)
 		);
 	} else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 		CGSize statusBarSize = [[UIApplication sharedApplication] statusBarFrame].size;
-
+#pragma clang diagnostic pop
 		return ruis::rect(
-			ruis::vec2(0),
+			ruis::vec2(0, round(statusBarSize.height * scale)),
 			ruis::vec2(
 				round(w.frame.size.width * scale), //
 				round((w.frame.size.height - statusBarSize.height) * scale)

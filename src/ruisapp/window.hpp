@@ -100,7 +100,7 @@ struct window_parameters {
 	/**
 	 * @brief Indicates that the window should be created initially fullscreen.
 	 */
-	// TODO: implement support for all backends (done: wayland)
+	// TODO: implement support for all backends (done: wayland, android, ios)
 	bool fullscreen = false;
 
 	/**

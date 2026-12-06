@@ -90,10 +90,18 @@ app_window& application_glue::make_window(ruisapp::window_parameters window_para
 
 	utki::assert(!this->window.has_value(), SL);
 
+	bool fullscreen = window_params.fullscreen;
+
 	auto ruis_native_window = utki::make_shared<native_window>(
 		this->gl_version, //
 		std::move(window_params)
 	);
+
+	// apply the initial fullscreen state requested by the application.
+	// in the non-fullscreen state the view still fills the whole window; the
+	// status-bar inset is applied by the viewport returned from
+	// get_content_rect() (which touch_to_gui_pos() accounts for as well).
+	ruis_native_window.get().set_fullscreen(fullscreen);
 
 #ifdef RUISAPP_RENDER_METAL
 	auto rendering_factory = utki::make_shared<ruis::render::metal::factory>();
