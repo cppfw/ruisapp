@@ -20,9 +20,11 @@ if(IOS)
     set(ruisapp_build_opengl_variant False)
     set(ruisapp_build_opengles_variant True)
     set(ruisapp_build_metal_variant True)
+    set(ruisapp_build_vulkan_variant True)
 
     set(ruisapp_opengl_install_include_directory) # opengl variant will not be built, no headers to install
     set(ruisapp_opengles_install_include_directory ../../src/${PROJECT_NAME})
+    set(ruisapp_vulkan_install_include_directory) # opengles variant is also built and will install the headers
 elseif(APPLE)
     enable_language(OBJCXX)
     list(APPEND srcs ../../src/${PROJECT_NAME}/glue/macos/glue.mm)
@@ -30,9 +32,11 @@ elseif(APPLE)
     set(ruisapp_build_opengl_variant True)
     set(ruisapp_build_opengles_variant False)
     set(ruisapp_build_metal_variant True)
+    set(ruisapp_build_vulkan_variant True)
 
     set(ruisapp_opengl_install_include_directory ../../src/${PROJECT_NAME})
     set(ruisapp_opengles_install_include_directory) # opengles variant will not be built, no headers to install
+    set(ruisapp_vulkan_install_include_directory) # opengl variant is also built and will install the headers
 elseif(LINUX)
     set(ruisapp_build_opengl_variant True)
     set(ruisapp_build_opengles_variant True)
@@ -61,38 +65,12 @@ else()
     message(FATAL_ERROR "Unknown OS")
 endif()
 
-# Build the Metal variant's sources: the shared framework sources (minus the
-# per-variant glue directory, which is only referenced by the opengl/opengles variants)
-# plus the Metal glue sources for the current platform.
-if(ruisapp_build_metal_variant)
-    # the metal variant shares the same glue directory as the opengl variant (the
-    # shared glue files select the backend via #ifdef RUISAPP_RENDER_METAL), only the
-    # window implementations (opengl_window / metal_window) differ per backend
-    if(IOS)
-        set(_metal_glue_dir "../../src/${PROJECT_NAME}/glue/ios")
-    elseif(APPLE)
-        set(_metal_glue_dir "../../src/${PROJECT_NAME}/glue/macos")
-    endif()
-
-    set(_metal_srcs)
-    foreach(_f ${srcs})
-        if(NOT _f MATCHES "/glue/")
-            list(APPEND _metal_srcs "${_f}")
-        endif()
-    endforeach()
-
-    myci_add_source_files(_metal_glue_files
-        DIRECTORY
-            ${_metal_glue_dir}
-        RECURSIVE
-    )
-    list(APPEND _metal_srcs ${_metal_glue_files})
-
-    # the glue .mm is not picked up by the glob (its extension is not in the patterns)
-    list(APPEND _metal_srcs "${_metal_glue_dir}/glue.mm")
-
-    set(metal_srcs ${_metal_srcs})
-endif()
+# On Apple the metal and vulkan variants use the same source list as the opengl variant:
+# the shared framework sources plus the platform glue.mm (already appended to srcs in the
+# IOS/APPLE block above). The glue.cpp dispatcher is a no-op on Apple (it has no Apple
+# branch), so it is harmless to keep it in the sources; the platform .cxx glue files are
+# header-only and are pulled in by glue.mm via #include. The graphics backend is selected
+# via the RUISAPP_RENDER_<VARIANT> preprocessor definitions.
 
 # ====================
 # === library targets ===
@@ -277,7 +255,7 @@ else()
     if(ruisapp_build_metal_variant)
         myci_declare_library(${PROJECT_NAME}-metal
             SOURCES
-                ${metal_srcs}
+                ${srcs}
             PUBLIC_INCLUDE_DIRECTORIES
                 ../../src
             PREPROCESSOR_DEFINITIONS
@@ -380,6 +358,31 @@ else()
                 tml
             NO_EXPORT
         )
+
+        if(APPLE)
+            if(IOS)
+                # link the iOS frameworks; the vulkan glue uses CAMetalLayer and CADisplayLink
+                # from QuartzCore (unlike the metal variant it does not use MetalKit, so
+                # QuartzCore must be linked explicitly);
+                # the Vulkan loader and the MoltenVK ICD are provided at runtime
+                target_link_libraries(${PROJECT_NAME}-vulkan
+                    PRIVATE
+                        "-framework Foundation"
+                        "-framework UIKit"
+                        "-framework Metal"
+                        "-framework QuartzCore"
+                )
+            else()
+                # link the Cocoa and Metal frameworks (macOS; the vulkan glue uses CAMetalLayer;
+                # the Vulkan loader and the MoltenVK ICD are provided at runtime)
+                target_link_libraries(${PROJECT_NAME}-vulkan
+                    PRIVATE
+                        "-framework Cocoa"
+                        "-framework Metal"
+                        "-framework QuartzCore"
+                )
+            endif()
+        endif()
     endif()
 
     if(ruisapp_build_directx_variant)
@@ -565,6 +568,22 @@ else()
             DEPENDENCIES
                 ruisapp::${PROJECT_NAME}-vulkan
         )
+
+        if(APPLE)
+            set_target_properties(${PROJECT_NAME}-vulkan-test PROPERTIES
+                MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.cppfw.${PROJECT_NAME}-vulkan-test"
+                XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "io.github.cppfw.${PROJECT_NAME}-vulkan-test"
+            )
+
+            if(IOS)
+                # use a custom Info.plist which declares a launch screen; without a launch screen
+                # ios runs the app in a small compatibility mode (320x480pt) scaled to the screen
+                # instead of natively filling the whole screen
+                set_target_properties(${PROJECT_NAME}-vulkan-test PROPERTIES
+                    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios_info.plist.in"
+                )
+            endif()
+        endif()
     endif()
 
     if(ruisapp_build_directx_variant)

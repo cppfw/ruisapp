@@ -31,8 +31,14 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #	include "metal_window.hxx"
 #elif defined(RUISAPP_RENDER_OPENGLES)
 #	include "opengl_window.hxx"
+#elif defined(RUISAPP_RENDER_VULKAN)
+#	include "vulkan_window.hxx"
 #else
 #	error "Unknown graphics API"
+#endif
+
+#ifdef RUISAPP_RENDER_VULKAN
+#	include <ruis/render/vulkan/device.hpp>
 #endif
 
 namespace {
@@ -57,6 +63,13 @@ namespace {
 class application_glue : public utki::destructable
 {
 	const utki::version_duplet gl_version;
+
+#ifdef RUISAPP_RENDER_VULKAN
+	// The Vulkan device is shared between the factory (resource creation) and the window
+	// (surface creation). It must outlive the window's surface/render context, hence it
+	// is declared before the window (and thus destroyed after it).
+	const utki::shared_ref<ruis::render::vulkan::device> device;
+#endif
 
 	// Only one window on ios.
 	std::optional<app_window> window;

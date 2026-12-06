@@ -34,6 +34,9 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #ifdef RUISAPP_RENDER_METAL
 #include <ruis/render/metal/context.hpp>
 #include <ruis/render/metal/factory.hpp>
+#elif defined(RUISAPP_RENDER_VULKAN)
+#include <ruis/render/vulkan/context.hpp>
+#include <ruis/render/vulkan/factory.hpp>
 #elif defined(RUISAPP_RENDER_OPENGLES)
 #include <ruis/render/opengles/context.hpp>
 #include <ruis/render/opengles/factory.hpp>
@@ -45,6 +48,8 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include "application.cxx"
 #ifdef RUISAPP_RENDER_METAL
 #include "metal_window.cxx"
+#elif defined(RUISAPP_RENDER_VULKAN)
+#include "vulkan_window.cxx"
 #elif defined(RUISAPP_RENDER_OPENGLES)
 #include "opengl_window.cxx"
 #else

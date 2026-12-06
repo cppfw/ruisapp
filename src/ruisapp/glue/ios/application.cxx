@@ -27,6 +27,13 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #ifdef RUISAPP_RENDER_METAL
 #	include <ruis/render/metal/context.hpp>
 #	include <ruis/render/metal/factory.hpp>
+#elif defined(RUISAPP_RENDER_VULKAN)
+#	include <ruis/render/vulkan/context.hpp>
+#	include <ruis/render/vulkan/device.hpp>
+#	include <ruis/render/vulkan/factory.hpp>
+#	include <ruis/render/vulkan/surface.hpp>
+#	include <vulkan/vulkan.h>
+#	include <vulkan/vulkan_metal.h>
 #endif
 
 namespace {
@@ -61,8 +68,35 @@ ruis::real get_dots_per_pp()
 }
 } // namespace
 
+namespace {
+#ifdef RUISAPP_RENDER_VULKAN
+utki::shared_ref<ruis::render::vulkan::device> make_device()
+{
+	// VK_EXT_metal_surface is the Apple-platform Vulkan surface extension
+	// (implemented by MoltenVK); it creates the surface from a CAMetalLayer.
+	// MoltenVK implements only the Vulkan portability subset, so the instance must
+	// also request VK_KHR_portability_enumeration (and the corresponding creation
+	// flag, which ruis-render-vulkan::device sets), otherwise the loader skips it.
+	std::vector<std::string> instance_extensions = {
+		VK_KHR_SURFACE_EXTENSION_NAME, //
+		VK_EXT_METAL_SURFACE_EXTENSION_NAME, //
+		VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME
+	};
+	std::vector<std::string> device_extensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+	return utki::make_shared<ruis::render::vulkan::device>(
+		instance_extensions, //
+		device_extensions //
+	);
+}
+#endif
+} // namespace
+
 application_glue::application_glue(utki::version_duplet gl_version) :
 	gl_version(std::move(gl_version))
+#ifdef RUISAPP_RENDER_VULKAN
+	,
+	device(make_device())
+#endif
 {}
 
 void application_glue::render()
@@ -113,6 +147,31 @@ app_window& application_glue::make_window(ruisapp::window_parameters window_para
 	auto rendering_context = utki::make_shared<ruis::render::metal::context>(
 		ruis_native_window, //
 		metal_layer, //
+		rendering_factory
+	);
+#elif defined(RUISAPP_RENDER_VULKAN)
+	auto raw_layer = ruis_native_window.get().current_metal_layer();
+	if (raw_layer == nullptr) {
+		throw std::runtime_error("ios vulkan application: CAMetalLayer is not available");
+	}
+	// create the Vulkan surface from the window's CAMetalLayer; the surface is
+	// shared between the factory (resource creation) and the context (swapchain)
+	auto win_surface = utki::make_shared<ruis::render::vulkan::surface>(this->device.get(), [&]() {
+		VkMetalSurfaceCreateInfoEXT ci{};
+		ci.sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT;
+		ci.pLayer = raw_layer;
+		VkSurfaceKHR surface = VK_NULL_HANDLE;
+
+		::ruis::render::vulkan::check_vk_result(
+			vkCreateMetalSurfaceEXT(this->device.get().get_instance(), &ci, nullptr, &surface),
+			"vkCreateMetalSurfaceEXT"
+		);
+		return surface;
+	}());
+	auto rendering_factory = utki::make_shared<ruis::render::vulkan::factory>(win_surface);
+	auto rendering_context = utki::make_shared<ruis::render::vulkan::context>(
+		ruis_native_window, //
+		win_surface, //
 		rendering_factory
 	);
 #elif defined(RUISAPP_RENDER_OPENGLES)
