@@ -408,7 +408,8 @@ tml::tree receive_response(setka::tcp_socket& sock, opros::wait_set& ws, std::op
 std::vector<std::string> normalize_args(int argc, const char* const* argv)
 {
 	// the long options which take a value
-	static constexpr std::array<std::string_view, 4> value_taking_long_keys = {"--input", "--timeout", "--ip", "--port"};
+	static constexpr std::array<std::string_view, 4> value_taking_long_keys =
+		{"--input", "--timeout", "--ip", "--port"};
 
 	const auto args = utki::make_span(argv, size_t(argc));
 
