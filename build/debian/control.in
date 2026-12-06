@@ -12,6 +12,7 @@ Build-Depends:
 		libutki-dev (>= 1.1.124),
 		libfsif-dev (>= 1.0.93),
 		libruis-dev (>= 0.5.210),
+		libclargs-dev,
 		libr4-dev (>= 0.1.53),
 		libglew-dev,
 		libnitki-dev (>= 1.0.41),
@@ -110,6 +111,7 @@ Depends:
 		libruisapp-opengles-xorg-dbg$(soname) (= ${binary:Version}),
 #		libruisapp-opengl-wayland-dbg$(soname) (= ${binary:Version}),
 		libruisapp-opengles-wayland-dbg$(soname) (= ${binary:Version}),
+		${shlibs:Depends},
 		${misc:Depends},
 		libutki-dev,
 		libruis-dev,
@@ -117,6 +119,8 @@ Depends:
 Suggests: libruisapp-doc
 Description: cross-platform C++ GUI library.
  GUI library development files.
+ Also contains the ruis_probe command line tool which sends tml commands
+ to a running application with the ruisapp probe server enabled.
 
 Package: libruisapp$(soname)-dbgsrc
 Section: debug

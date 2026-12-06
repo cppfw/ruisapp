@@ -364,6 +364,33 @@ else()
     )
 endif()
 
+# ====================
+# === ruis_probe CLI tool ===
+
+# ruis_probe is a command line client tool for the ruisapp probe server.
+# It does not depend on the ruisapp library itself, it only talks to the
+# probe server over TCP, so it only needs tml/setka/opros/utki/clargs libs.
+# It is not built on iOS, Android and Emscripten, as the probe server is not
+# available on those platforms (see src/ruisapp/probe_server.cpp).
+if(NOT IOS AND NOT ANDROID AND NOT EMSCRIPTEN)
+    set(probe_srcs)
+    myci_add_source_files(probe_srcs
+        DIRECTORY
+            ../../src/probe
+        RECURSIVE
+    )
+
+    myci_declare_application(ruis_probe
+        SOURCES
+            ${probe_srcs}
+        DEPENDENCIES
+            clargs
+            tml
+            setka
+            opros
+    )
+endif()
+
 # =================
 # === test apps ===
 

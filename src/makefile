@@ -158,6 +158,47 @@ endif
 # clear variable
 ruisapp_rules :=
 
+# ================
+# === ruis_probe ===
+# ruis_probe is a command line client tool for the ruisapp probe server.
+# It does not depend on the ruisapp library itself, it only talks to the
+# probe server over TCP, so it only needs tml/setka/opros/utki/clargs libs.
+# NOTE: ruis_probe is not needed on iOS, Android and Emscripten, the probe
+# server is not available on those platforms (see probe_server.cpp).
+# The makefile based build does not target iOS and Android at all, so the only
+# relevant guard here is the emscripten one.
+ifneq ($(config), emsc)
+    define ruis_probe_rules
+        $$(eval $$(prorab-clear-this-vars))
+
+        $$(eval $$(call prorab-config, ../config))
+
+        this_name := ruis_probe$$(this_dbg)
+
+        this_srcs += $$(call prorab-src-dir, probe)
+
+        this_ldlibs += -l clargs$$(this_dbg)
+        this_ldlibs += -l tml$$(this_dbg)
+        this_ldlibs += -l setka$$(this_dbg)
+        this_ldlibs += -l opros$$(this_dbg)
+        this_ldlibs += -l utki$$(this_dbg)
+
+        ifeq ($(os), windows)
+            this_ldlibs += -l ws2_32
+        endif
+
+        $$(eval $$(prorab-build-app))
+
+        this_src_dir := probe
+        $$(eval $$(prorab-clang-format))
+    endef
+
+    $(eval $(ruis_probe_rules))
+
+    # clear variable
+    ruis_probe_rules :=
+endif
+
 # ===============================
 # === license, format, dbgsrc ===
 $(eval $(prorab-clear-this-vars))

@@ -19,6 +19,7 @@
     },
     "utki",
     "nitki",
+    "clargs",
     "ruis",
     "setka",
     "sdl2",
