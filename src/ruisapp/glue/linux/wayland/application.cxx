@@ -74,7 +74,7 @@ void app_window::notify_outputs_changed()
 
 	auto& glue = get_glue();
 
-	glue.ui_queue.push_back([this]() {
+	glue.wait_kit.ui_queue.push_back([this]() {
 		this->outputs_changed_message_pending = false;
 
 		// this call will update ruis::context::units values
@@ -157,7 +157,7 @@ void ruisapp::application::poke() noexcept
 	// static_cast converts the captureless lambda to a function pointer: a
 	// function pointer is guaranteed to fit in the std::function small buffer
 	// (no heap allocation), whereas a lambda object passed by value is not
-	glue.ui_queue.push_back(static_cast<void (*)()>([]() {}));
+	glue.wait_kit.ui_queue.push_back(static_cast<void (*)()>([]() {}));
 }
 
 ruisapp::window& ruisapp::application::make_window_internal(window_parameters window_params)
@@ -249,7 +249,7 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 	auto ruis_context = utki::make_shared<ruis::context>(ruis::context::parameters{
 		.post_to_ui_thread_function =
 			[this](std::function<void()> proc) {
-				this->ui_queue.push_back(std::move(proc));
+				this->wait_kit.ui_queue.push_back(std::move(proc));
 			},
 		.updater = this->updater,
 		.renderer = utki::make_shared<ruis::render::renderer>(
@@ -329,6 +329,88 @@ void application_glue::destroy_window(app_window& w)
 	this->windows_to_destroy.push_back(std::move(i->second));
 
 	this->windows.erase(i);
+}
+
+void application_glue::prepare_wayland_queue_for_events_waiting()
+{
+	auto& disp = this->display.get().wayland_display.display;
+
+	// prepare wayland queue for waiting for events
+	while (wl_display_prepare_read(disp) != 0) {
+		// utki::log_debug([](auto&o){
+		// 	static unsigned counter = 0;
+		// 	o << "prepare wayland queue loop " << counter << std::endl;
+		// 	++counter;
+		// });
+
+		// there are events in wayland queue, dispatch them, as we need empty queue
+		// when we start waiting for events on the queue
+		if (wl_display_dispatch_pending(disp) < 0) {
+			throw std::runtime_error(utki::cat(
+				"wl_display_dispatch_pending() failed: ", //
+				strerror(errno)
+			));
+		}
+	}
+}
+
+void application_glue::wait_and_dispatch(std::uint32_t to_wait_ms)
+{
+	// prepare wayland queue for waiting for events
+	this->prepare_wayland_queue_for_events_waiting();
+
+	auto& disp = this->display.get().wayland_display.display;
+
+	utki::scope_exit scope_exit_wayland_prepare_read([&]() {
+		wl_display_cancel_read(disp);
+	});
+
+	// send queued wayland requests to server
+	if (wl_display_flush(disp) < 0) {
+		if (errno == EAGAIN) {
+			// std::cout << "wayland display more to flush" << std::endl;
+			this->wait_kit.set_wait_for_write(true);
+		} else {
+			throw std::runtime_error(utki::cat(
+				"wl_display_flush() failed: ", //
+				strerror(errno)
+			));
+		}
+	} else {
+		// std::cout << "wayland display flushed" << std::endl;
+		this->wait_kit.set_wait_for_write(false);
+	}
+
+	auto wait_result = this->wait_kit.wait(to_wait_ms);
+
+	if (wait_result.ui_queue_ready_to_read) {
+		while (auto m = this->wait_kit.ui_queue.pop_front()) {
+			utki::log_debug([](auto& o) {
+				o << "loop proc" << std::endl;
+			});
+			m();
+		}
+	}
+
+	if (wait_result.wayland_queue_ready_to_read) {
+		scope_exit_wayland_prepare_read.release();
+
+		// std::cout << "read" << std::endl;
+		if (wl_display_read_events(disp) < 0) {
+			throw std::runtime_error(utki::cat(
+				"wl_display_read_events() failed: ", //
+				strerror(errno)
+			));
+		}
+
+		// std::cout << "disppatch" << std::endl;
+		if (wl_display_dispatch_pending(disp) < 0) {
+			throw std::runtime_error(utki::cat(
+				"wl_display_dispatch_pending() failed: ", //
+				strerror(errno)
+			));
+		}
+	}
 }
 
 void application_glue::render()

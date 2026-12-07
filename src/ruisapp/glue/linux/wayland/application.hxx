@@ -22,9 +22,12 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #pragma once
 
 #include <atomic>
+#include <cstdint>
+#include <stdexcept>
 #include <utility>
 
 #include <nitki/queue.hpp>
+#include <opros/wait_set.hpp>
 
 #include "../../../application.hpp"
 #include "../../../window.hpp"
@@ -128,19 +131,142 @@ public:
 
 	std::atomic_bool quit_flag = false;
 
-	nitki::queue ui_queue;
+	/**
+	 * @brief Groups the waiting-related stuff of the main loop: the Wayland waitable, the UI
+	 * queue, and the wait set over them.
+	 *
+	 * Registers the waitables in the wait set in the constructor and removes them from the
+	 * wait set in the destructor.
+	 */
+	struct wait_kit {
+		/**
+		 * @brief Waitable for the Wayland display's file descriptor.
+		 */
+		class wayland_waitable : public opros::waitable
+		{
+		public:
+			wayland_waitable(wayland_display_wrapper& wayland_display) :
+				opros::waitable([&]() {
+					auto fd = wl_display_get_fd(wayland_display.display);
+					utki::assert(fd != 0, SL);
+					return fd;
+				}())
+			{}
+		};
 
-	class wayland_waitable : public opros::waitable
-	{
-	public:
-		wayland_waitable(wayland_display_wrapper& wayland_display) :
-			opros::waitable([&]() {
-				auto fd = wl_display_get_fd(wayland_display.display);
-				utki::assert(fd != 0, SL);
-				return fd;
-			}())
-		{}
-	} waitable;
+		wayland_waitable waitable;
+
+		nitki::queue ui_queue;
+
+		/**
+		 * @brief Set of events to wait for in the main loop: the Wayland display's file
+		 * descriptor and the UI queue. Registered in the constructor.
+		 */
+		opros::wait_set wait_set{2};
+
+		// the wait set holds references to the members of this struct, so it can neither be
+		// copied nor moved.
+		wait_kit(const wait_kit&) = delete;
+		wait_kit(wait_kit&&) = delete;
+		wait_kit& operator=(const wait_kit&) = delete;
+		wait_kit& operator=(wait_kit&&) = delete;
+
+		wait_kit(wayland_display_wrapper& wayland_display) :
+			waitable(wayland_display)
+		{
+			this->wait_set.add(
+				this->waitable, //
+				{opros::ready::read},
+				&this->waitable
+			);
+			this->wait_set.add(
+				this->ui_queue, //
+				{opros::ready::read},
+				&this->ui_queue
+			);
+		}
+
+		~wait_kit()
+		{
+			this->wait_set.remove(this->waitable);
+			this->wait_set.remove(this->ui_queue);
+		}
+
+		/**
+		 * @brief Sets whether to additionally wait for the Wayland display's file descriptor
+		 * to be writable (needed when wl_display_flush() returns EAGAIN).
+		 */
+		void set_wait_for_write(bool wait_for_write)
+		{
+			utki::flags<opros::ready> wait_for{opros::ready::read};
+			if (wait_for_write) {
+				wait_for.set(opros::ready::write);
+			}
+			this->wait_set.change(
+				this->waitable, //
+				wait_for,
+				&this->waitable
+			);
+		}
+
+		/**
+		 * @brief Result of waiting for events: which of the waitables are ready to read.
+		 */
+		struct wait_result {
+			bool ui_queue_ready_to_read;
+			bool wayland_queue_ready_to_read;
+		};
+
+		/**
+		 * @brief Wait for events on the wait set and return which of the waitables are
+		 * ready to read.
+		 */
+		wait_result wait(std::uint32_t to_wait_ms)
+		{
+			// std::cout << "wait for " << to_wait_ms << "ms" << std::endl;
+
+			this->wait_set.wait(to_wait_ms);
+
+			// std::cout << "waited" << std::endl;
+
+			auto triggered_events = this->wait_set.get_triggered();
+
+			// TODO: wayland queue is constantly ready to read. figure out why.
+			// std::cout << "num triggered = " << triggered_events.size() << std::endl;
+
+			// we want to first handle messages of ui queue,
+			// but since we don't know the order of triggered objects,
+			// first go through all of them and set readiness flags
+			wait_result result{};
+
+			for (auto& ei : triggered_events) {
+				if (ei.user_data == &this->ui_queue) {
+					if (ei.flags.get(opros::ready::error)) {
+						throw std::runtime_error("waiting on ui queue errored");
+					}
+					if (ei.flags.get(opros::ready::read)) {
+						// std::cout << "ui queue ready" << std::endl;
+						result.ui_queue_ready_to_read = true;
+					}
+				} else if (ei.user_data == &this->waitable) {
+					if (ei.flags.get(opros::ready::error)) {
+						throw std::runtime_error("waiting on wayland file descriptor errored");
+					}
+					if (ei.flags.get(opros::ready::read)) {
+						// std::cout << "wayland queue ready to read" << std::endl;
+						result.wayland_queue_ready_to_read = true;
+					}
+				}
+			}
+
+			return result;
+		}
+	};
+
+	/**
+	 * @brief Groups the waiting-related stuff of the main loop.
+	 */
+	wait_kit wait_kit;
 
 	utki::shared_ref<ruis::updater> updater = utki::make_shared<ruis::updater>();
 
@@ -187,7 +313,7 @@ public:
 	}
 
 	application_glue(const utki::version_duplet& gl_version) :
-		waitable(this->display.get().wayland_display),
+		wait_kit(this->display.get().wayland_display),
 		gl_version(gl_version),
 		shared_gl_context_native_window(
 	// create a 1x1 hidden window; for Vulkan it is not used by the factory,
@@ -252,6 +378,20 @@ public:
 			utki::make_shared<ruis::style_provider>(this->ruis_resource_loader)
 		)
 	{}
+
+	/**
+	 * @brief Prepare the Wayland display queue for waiting for events on its file descriptor.
+	 *
+	 * Dispatches any pending Wayland events until wl_display_prepare_read() succeeds,
+	 * as the queue must be empty when we start waiting for events on it.
+	 */
+	void prepare_wayland_queue_for_events_waiting();
+
+	/**
+	 * @brief Wait for events and dispatch them.
+	 * @param to_wait_ms The maximum time in milliseconds to wait for events.
+	 */
+	void wait_and_dispatch(std::uint32_t to_wait_ms);
 
 	ruisapp::window& make_window(ruisapp::window_parameters window_params);
 	void destroy_window(app_window& w);
