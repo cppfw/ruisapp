@@ -32,6 +32,8 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include <ruis/render/metal/context.hpp>
 #elif defined(RUISAPP_RENDER_OPENGL)
 #include <ruis/render/opengl/context.hpp>
+#elif defined(RUISAPP_RENDER_VULKAN)
+#include <ruis/render/vulkan/context.hpp>
 #else
 #error "Unknown graphics API"
 #endif
@@ -46,12 +48,14 @@ using namespace ruisapp;
 
 // include implementations
 #include "application.cxx"
-// shared Cocoa window/view base used by both the Metal and OpenGL backends
+// shared Cocoa window/view base used by all the backends
 #include "cocoa_window.cxx"
 #ifdef RUISAPP_RENDER_METAL
 #include "metal_window.cxx"
 #elif defined(RUISAPP_RENDER_OPENGL)
 #include "opengl_window.cxx"
+#elif defined(RUISAPP_RENDER_VULKAN)
+#include "vulkan_window.cxx"
 #else
 #error "Unknown graphics API"
 #endif

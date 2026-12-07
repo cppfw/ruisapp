@@ -33,8 +33,15 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #	include "metal_window.hxx"
 #elif defined(RUISAPP_RENDER_OPENGL)
 #	include "opengl_window.hxx"
+#elif defined(RUISAPP_RENDER_VULKAN)
+#	include "vulkan_window.hxx"
 #else
 #	error "Unknown graphics API"
+#endif
+
+#ifdef RUISAPP_RENDER_VULKAN
+#	include <ruis/render/vulkan/device.hpp>
+#	include <ruis/render/vulkan/factory.hpp>
 #endif
 
 namespace {
@@ -62,7 +69,17 @@ class application_glue : public utki::destructable
 	// is created by this (hidden) window and passed to the other windows
 	const utki::shared_ref<native_window> shared_gl_context_native_window;
 #endif
+#ifdef RUISAPP_RENDER_VULKAN
+	// The Vulkan device is shared between the factory (resource creation) and the windows
+	// (surface creation). It must outlive all the surfaces/contexts of all the windows.
+	const utki::shared_ref<ruis::render::vulkan::device> device;
+	// the vulkan render context requires the concrete factory type (it accesses the
+	// vulkan-specific pipeline resources), so the member is declared with the concrete
+	// type for the vulkan variant; for the other variants the base type is used
+	const utki::shared_ref<const ruis::render::vulkan::factory> render_factory;
+#else
 	const utki::shared_ref<const ruis::render::factory> render_factory;
+#endif
 	const utki::shared_ref<const ruis::render::factory::shaders> common_shaders;
 	const utki::shared_ref<const ruis::render::renderer::objects> common_render_objects;
 	const utki::shared_ref<ruis::resource_loader> ruis_resource_loader;
