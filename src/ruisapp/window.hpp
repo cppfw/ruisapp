@@ -139,7 +139,28 @@ public:
 
 	virtual ~window() = default;
 
+	/**
+	 * @brief Render the GUI content into the window's frame buffer without swapping the buffers.
+	 *
+	 * Only submits the rendering commands to the graphics API, the rendering may still be
+	 * in progress on the GPU when this method returns.
+	 * This can be used by the platform glue code to start the rendering of all the windows
+	 * early and swap the buffers of all the windows later, e.g. when the compositor signals
+	 * that it is a good time to present the frames.
+	 *
+	 * Note that the frame buffers are not swapped by this method, use swap_frame_buffers()
+	 * for that.
+	 */
 	void render();
+
+	/**
+	 * @brief Swap the frame buffers of the window.
+	 *
+	 * Binds the window's rendering context if needed and swaps the buffers.
+	 * Note that on some platforms (e.g. Linux/X11 with VSYNC enabled) this call may block
+	 * until the next vertical blank.
+	 */
+	void swap_frame_buffers();
 
 	/**
 	 * @brief Get the content insets of the window.

@@ -103,6 +103,7 @@ void application_glue::render()
 {
 	if (this->window.has_value()) {
 		this->window.value().render();
+		this->window.value().swap_frame_buffers();
 	}
 }
 

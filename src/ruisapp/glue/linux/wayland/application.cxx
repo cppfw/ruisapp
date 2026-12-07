@@ -102,21 +102,19 @@ void app_window::wl_surface_frame_done(
 	wl_callback_destroy(callback);
 	win.frame_callback = nullptr;
 
-	win.render();
+	// Only swap the buffers here, do not submit the rendering commands: the rendering is
+	// started from the main loop cycle by application_glue::render() (window::render()),
+	// so by the time the frame callback arrives the GPU work is already submitted and
+	// only the fast buffer swap is left to do. This keeps the rendering synchronized
+	// with the main loop cycle and the updater.update() calls, so the main loop can not
+	// run as a busy loop while there are active updateables.
+	win.swap_frame_buffers();
 }
 
-void app_window::schedule_rendering()
+void app_window::schedule_present()
 {
-	if (this->frame_callback) {
-		// rendering is already scheduled, do nothing
-
-		// utki::logcat_debug(
-		// 	"app_window::schedule_rendering(): already scheduled for window ",
-		// 	this->ruis_native_window.get().sequence_number,
-		// 	'\n'
-		// );
-		return;
-	}
+	// the caller must check has_pending_frame_callback() before calling this function
+	utki::assert(!this->frame_callback, SL);
 
 	// TODO: render only if needed
 
@@ -132,7 +130,7 @@ void app_window::schedule_rendering()
 	// otherwise it will not call the frame callback.
 	this->ruis_native_window.get().mark_dirty();
 
-	// utki::logcat_debug("app_window::schedule_rendering(): scheduled", '\n');
+	// utki::logcat_debug("app_window::schedule_present(): scheduled", '\n');
 }
 
 ruisapp::application::application(parameters params) :
@@ -416,12 +414,31 @@ void application_glue::wait_and_dispatch(std::uint32_t to_wait_ms)
 void application_glue::render()
 {
 	for (const auto& w : this->windows) {
+		auto& win = w.second.get();
+
+		// skip the window if a frame callback requested in a previous main loop cycle is still
+		// pending, i.e. the compositor has not delivered it yet: the window is still waiting
+		// for the previous present, so do not render it again and do not schedule another
+		// present for it.
+		if (win.has_pending_frame_callback()) {
+			continue;
+		}
+
 		// Wayland can block eglSwapBuffers() call in case the window (Wayland surface) is not visible,
 		// e.g. minimized or fully obscured by another window. To avoid UI thread blockages we need to
 		// make sure the Wayland does not block the eglSwapBuffers() call. To do that we need to request
 		// a frame from Wayland using wl_surface_frame() call. In that case, Wayland will call a callback
 		// when it is a good time to render a frame and then we can do the rendering. In that case Wayland
 		// guarantees that the eglSwapBuffers() will not be blocked.
-		w.second.get().schedule_rendering();
+		// Submit the rendering commands here from the main loop cycle, so that the rendering is
+		// synchronized with the main loop cycle and with the updater.update() calls. The buffers
+		// are then swapped from the frame callback handler (app_window::wl_surface_frame_done())
+		// when the compositor signals that it is a good time to present the frame; the swap is fast
+		// and does not block, and the GPU work is already submitted by that time.
+		// TODO: render only dirty windows (when the dirty flag is introduced in the future).
+		win.render();
+
+		// request a frame from the compositor
+		win.schedule_present();
 	}
 }

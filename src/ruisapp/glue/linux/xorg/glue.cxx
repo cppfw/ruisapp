@@ -363,6 +363,7 @@ public:
 	{
 		for (const auto& w : this->windows) {
 			w.second.get().render();
+			w.second.get().swap_frame_buffers();
 		}
 	}
 
@@ -588,6 +589,7 @@ int main(int argc, const char** argv)
 					}
 					// TODO: instead of rendering, set render needed for this window, when render only if needed is implemented
 					w.render();
+					w.swap_frame_buffers();
 					break;
 				case ConfigureNotify:
 					// squash all window resize events into one, for that store the new

@@ -93,7 +93,24 @@ public:
 
 	void notify_outputs_changed();
 
-	void schedule_rendering();
+	/**
+	 * @brief Request a frame from the compositor for this window.
+	 *
+	 * When the compositor is ready to present a frame, it invokes the
+	 * app_window::wl_surface_frame_done() callback, which swaps the frame buffers of this window.
+	 *
+	 * The caller must ensure that a frame callback is not already pending for this window
+	 * (see has_pending_frame_callback()), otherwise an assert is triggered.
+	 */
+	void schedule_present();
+
+	/**
+	 * @brief Check if a frame callback requested via schedule_present() is still pending.
+	 */
+	bool has_pending_frame_callback() const noexcept
+	{
+		return this->frame_callback != nullptr;
+	}
 
 private:
 	wl_callback* frame_callback = nullptr;
@@ -415,7 +432,13 @@ public:
 		return &i->second.get();
 	}
 
-	// render all windows if needed
+	/**
+	 * @brief Render all windows and request a frame from the compositor for each of them.
+	 *
+	 * Windows that have a frame callback requested in a previous main loop cycle that the
+	 * compositor has not delivered yet are skipped: they are still waiting for the previous
+	 * present, so they are not rendered again and no new present is scheduled for them.
+	 */
 	void render();
 };
 } // namespace

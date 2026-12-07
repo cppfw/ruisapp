@@ -163,6 +163,7 @@ void application_glue::render()
 {
 	for (auto& w : this->windows) {
 		w.second.get().render();
+		w.second.get().swap_frame_buffers();
 	}
 }
 
