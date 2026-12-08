@@ -36,10 +36,17 @@ void window::render()
 		// no clear of depth and stencil buffers, it will be done by individual widgets if needed
 
 		this->gui.render(this->gui.context.get().ren().ctx().initial_matrix);
+	});
+}
 
-		// std::cout << "swap frame buffers" << std::endl;
-		this->gui.ctx().ren().ctx().swap_frame_buffers();
-		// std::cout << "swapped" << std::endl;
+void window::swap_frame_buffers()
+{
+	auto& ctx = this->gui.context.get().ren().ctx();
+
+	// apply() binds the window's rendering context, as some graphics APIs
+	// (e.g. OpenGL) require the context to be current for the buffer swap.
+	ctx.apply([&ctx]() {
+		ctx.swap_frame_buffers();
 	});
 }
 

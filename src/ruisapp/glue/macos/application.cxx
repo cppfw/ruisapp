@@ -333,6 +333,7 @@ void application_glue::render()
 {
 	for (auto& w : this->windows) {
 		w.get().render();
+		w.get().swap_frame_buffers();
 	}
 }
 
