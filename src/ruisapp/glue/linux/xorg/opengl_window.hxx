@@ -388,6 +388,10 @@ public:
 		if (glewInit() != GLEW_OK) {
 			throw std::runtime_error("GLEW initialization failed");
 		}
+
+		// GL sync objects are core since GL 3.2, they are used for the non-blocking
+		// frame completion detection (see is_frame_done()).
+		this->gl_sync_supported = glewIsSupported("GL_VERSION_3_2") == GL_TRUE;
 	}
 
 	opengl_native_window(const opengl_native_window&) = delete;
@@ -396,6 +400,8 @@ public:
 	opengl_native_window(opengl_native_window&&) = delete;
 	opengl_native_window& operator=(opengl_native_window&&) = delete;
 
+	// NOTE: no need to delete this->present_fence here, GL sync objects are destroyed
+	// together with the rendering context that created them.
 	~opengl_native_window() override = default;
 
 	void bind_rendering_context() override
@@ -419,31 +425,59 @@ public:
 			this->window.window
 		);
 		if (this->is_vsync_enabled()) {
-			// With glFinish() call here it works better when VSYNC is enabled.
-			// This is noticeable when an app renders a mouse cursor itself,
-			// the cursor moves with less latency.
-			//
-			// Why: with VSYNC on, glXSwapBuffers() only queues the present
-			// (render -> wait for vertical blank -> present) and returns immediately,
-			// so the event loop resumes while a present is still in flight.
-			// A new mouse-move event then re-renders the cursor at the new position,
-			// but those commands are queued behind the previous frame's pending
-			// present, so the new cursor frame latches to a later vsync boundary,
-			// adding a frame or two of visible lag.
-			//
-			// glFinish() blocks the CPU until all previously submitted GPU work,
-			// including the presentation just queued by glXSwapBuffers, is done.
-			// By the time the next event is processed the GPU queue is empty,
-			// so the new frame starts immediately and latches to the earliest
-			// possible vsync boundary.
-			//
-			// The effect is only present if calling the glFinish() right after
-			// swapping buffers: a glFinish() before the swap only guarantees the
-			// rendering is done, the present (and its vblank wait) is still queued
-			// and in flight when the event loop resumes, so the new cursor frame
-			// is still queued behind that pending present.
-			glFinish();
+			if (this->gl_sync_supported) {
+				// Delete the previous frame's fence first, otherwise the fences would
+				// accumulate when they are not polled by the glue layer in time
+				// (e.g. no render pacing or the loop is busy).
+				if (this->present_fence) {
+					glDeleteSync(this->present_fence);
+					this->present_fence = nullptr;
+				}
+
+				// Record a fence on the submitted frame so that the glue layer can detect
+				// non-blockingly when its presentation is done (see is_frame_done()).
+				//
+				// With VSYNC on, glXSwapBuffers() only queues the present
+				// (render -> wait for vertical blank -> present) and returns immediately,
+				// so the glue layer must not submit the next frame until the queued
+				// present is done, otherwise the new frame latches to a later vsync
+				// boundary, adding a frame or two of visible lag (it is noticeable
+				// when an app renders a mouse cursor itself).
+				//
+				// The fence signals when all previously submitted GPU work, including the
+				// presentation just queued by glXSwapBuffers, is done, which is equivalent
+				// to what glFinish() used to provide, but without blocking the UI thread.
+				this->present_fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+			} else {
+				// Fallback for GL < 3.2: blocking wait for the submitted frame to be done.
+				glFinish();
+			}
 		}
+	}
+
+	bool is_frame_done() override
+	{
+		if (!this->present_fence) {
+			return true;
+		}
+
+		auto res = glClientWaitSync(this->present_fence, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+		if (res == GL_ALREADY_SIGNALED || res == GL_CONDITION_SATISFIED ||
+			// on error do not stall the main loop, treat the frame as done
+			res == GL_WAIT_FAILED)
+		{
+			glDeleteSync(this->present_fence);
+			this->present_fence = nullptr;
+			return true;
+		}
+
+		// GL_TIMEOUT_EXPIRED: the frame is not presented yet.
+		return false;
+	}
+
+	bool is_frame_completion_supported() const override
+	{
+		return this->gl_sync_supported;
 	}
 
 	void set_vsync_enabled_internal(bool enable) override
@@ -509,6 +543,12 @@ public:
 
 private:
 	const glx_context_wrapper glx_context;
+
+	// true if GL sync objects are available (GL >= 3.2)
+	bool gl_sync_supported = false;
+
+	// fence of the last submitted frame, used for the frame completion detection (see is_frame_done())
+	GLsync present_fence = nullptr;
 };
 
 } // namespace
