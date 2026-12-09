@@ -292,6 +292,9 @@ else()
                     "-framework Metal"
                     "-framework MetalKit"
             )
+
+            # TODO: some stuff (e.g. UIScreen mainScreen) is deprecated on iOS, so suppress the warnings for now. Need to use new APIs eventually.
+            target_compile_options(${PROJECT_NAME}-metal PRIVATE -Wno-deprecated-declarations)
         endif()
     endif()
 
@@ -372,6 +375,9 @@ else()
                         "-framework Metal"
                         "-framework QuartzCore"
                 )
+
+                # TODO: some stuff (e.g. UIScreen mainScreen) is deprecated on iOS, so suppress the warnings for now. Need to use new APIs eventually.
+                target_compile_options(${PROJECT_NAME}-vulkan PRIVATE -Wno-deprecated-declarations)
             else()
                 # link the Cocoa and Metal frameworks (macOS; the vulkan glue uses CAMetalLayer;
                 # the Vulkan loader and the MoltenVK ICD are provided at runtime)
