@@ -30,11 +30,18 @@ struct xdg_wm_base_wrapper {
 	xdg_wm_base_wrapper(const wayland_registry_wrapper& wayland_registry) :
 		wm_base([&]() {
 			utki::assert(wayland_registry.wm_base_name.has_value(), SL);
+			// NOTE: the xdg_toplevel version is derived from this interface's version, so it must
+			// be high enough to receive the wm_capabilities event (since
+			// XDG_TOPLEVEL_WM_CAPABILITIES_SINCE_VERSION), otherwise the client can't discover
+			// whether the compositor supports minimizing (and other window management features).
 			void* wb = wl_registry_bind(
 				wayland_registry.registry,
 				wayland_registry.wm_base_name.value().name,
 				&xdg_wm_base_interface,
-				std::min(wayland_registry.wm_base_name.value().version, 2u)
+				std::min(
+					wayland_registry.wm_base_name.value().version,
+					static_cast<uint32_t>(XDG_TOPLEVEL_WM_CAPABILITIES_SINCE_VERSION)
+				)
 			);
 			utki::assert(wb, SL);
 			return static_cast<xdg_wm_base*>(wb);
