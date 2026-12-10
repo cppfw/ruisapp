@@ -106,9 +106,23 @@ void xdg_surface_wrapper::xdg_surface_configure(
 	// For EGL this calls eglSwapBuffers() which does the surface commit for us.
 	// For Vulkan this presents a frame (the compositor fires the frame callback
 	// only after compositing a surface that has a buffer).
-	win.gui.context.get().ren().ctx().apply([&]() {
-		win.gui.context.get().ren().ctx().swap_frame_buffers();
-	});
+	//
+	// NOTE: skip the swap if the surface is not currently on any output but has been on one before
+	// (i.e. the window is minimized). On a minimized surface the compositor does not consume/release
+	// the buffers, so eglSwapBuffers() would block forever waiting for a buffer release that never
+	// comes, which freezes the whole application. The surface will be committed and mapped again when
+	// the window is restored. The swap must NOT be skipped while the surface has never been on an
+	// output yet (the initial map/commit sequence), otherwise the surface would never become mapped.
+	if (self.wayland_surface.is_on_output() || !self.wayland_surface.has_ever_been_on_output()) {
+		win.gui.context.get().ren().ctx().apply([&]() {
+			win.gui.context.get().ren().ctx().swap_frame_buffers();
+		});
+	} else {
+		utki::logcat_debug(
+			"xdg_surface configure: skipping buffer swap because the surface is not on any output (window is minimized?)",
+			'\n'
+		);
+	}
 
 	// on some Wayland implementations just swapping EGL buffers is not enough and surface commit is needed
 	self.wayland_surface.commit();

@@ -119,6 +119,48 @@ public:
 		return this->cur_window_dims * this->scale_and_dpi.scale;
 	}
 
+	/**
+	 * @brief Adjust the window dimensions reported by the compositor if they appear to be in physical pixels.
+	 *
+	 * Normally, the compositor reports window dimensions in logical pixels, and the window buffer
+	 * dimensions are computed by multiplying them by the output scale factor.
+	 *
+	 * However, some compositors (e.g. mutter) have a bug where they report window dimensions in
+	 * physical pixels instead of logical ones in certain situations (e.g. right after the window is
+	 * restored from the minimized state). This can be detected when the reported dimensions are
+	 * exactly equal to the current logical window dimensions multiplied by the output scale factor.
+	 * In such case, the reported dimensions are divided by the scale factor, so that they are used
+	 * as is, i.e. the window buffer will end up having exactly the reported dimensions.
+	 *
+	 * @param compositor_dims - window dimensions reported by the compositor.
+	 * @return window dimensions in logical pixels to be used for the window resize.
+	 */
+	r4::vector2<uint32_t> adjust_compositor_dims(r4::vector2<uint32_t> compositor_dims)
+	{
+		auto scale = this->wayland_surface //
+						 .find_scale_and_dpi(this->display.get().wayland_registry.outputs) //
+						 .scale;
+
+		if (scale > 1 && //
+			compositor_dims.x() == this->cur_window_dims.x() * scale && //
+			compositor_dims.y() == this->cur_window_dims.y() * scale)
+		{
+			utki::logcat_debug(
+				"wayland_window::adjust_compositor_dims(): the compositor reported the window dimensions in physical pixels: ",
+				compositor_dims, //
+				"; using them as is",
+				'\n'
+			);
+
+			return {
+				compositor_dims.x() / scale, //
+				compositor_dims.y() / scale
+			};
+		}
+
+		return compositor_dims;
+	}
+
 	void set_fullscreen_internal(bool enable) override
 	{
 		if (enable) {
