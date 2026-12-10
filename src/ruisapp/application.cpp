@@ -213,7 +213,7 @@ tml::forest application::probe(const tml::tree& command)
 	// into an error response carrying the exception message as the diagnostic.
 	if (command.value == "get_windows") {
 		const auto windows = this->get_windows();
-		return {tml::tree(tml::leaf("windows_count"), tml::forest{tml::tree(tml::leaf(unsigned(windows.size())))})};
+		return {tml::tree(tml::leaf(unsigned(windows.size())))};
 	} else if (command.value == "for_window") {
 		const auto windows = this->get_windows();
 		// the order of the children is strict: first 'index', then the command to forward,
