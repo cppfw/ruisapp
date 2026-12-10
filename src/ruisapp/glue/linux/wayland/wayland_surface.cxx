@@ -41,6 +41,8 @@ void wayland_surface_wrapper::wl_surface_enter(
 
 	self.wayland_outputs.insert(output);
 
+	self.ever_on_output = true;
+
 	auto& glue = get_glue();
 
 	auto window = glue.get_window(self.surface);
