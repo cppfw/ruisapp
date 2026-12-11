@@ -92,6 +92,23 @@ utki::shared_ref<ruis::window> make_text_input_window(const utki::shared_ref<rui
 	};
 
 	// clang-format off
+	auto minimize_button = m::push_button(c,
+		{
+			.widget{
+				.id = "minimize_button"s
+			}
+		},
+		{
+			m::text(c, {}, U"minimize"s)
+		}
+	);
+	// clang-format on
+
+	minimize_button.get().click_handler = [](ruis::push_button& b) {
+		b.context.get().window().set_minimized(true);
+	};
+
+	// clang-format off
 	return m::window(c,
 		{
 			.widget{
@@ -150,7 +167,8 @@ utki::shared_ref<ruis::window> make_text_input_window(const utki::shared_ref<rui
 					}
 				},
 				{
-					std::move(new_native_window_button)
+					std::move(new_native_window_button),
+					std::move(minimize_button)
 				}
 			),
 			m::nine_patch(c,

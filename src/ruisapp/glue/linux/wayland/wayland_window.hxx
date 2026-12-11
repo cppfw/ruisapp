@@ -135,6 +135,47 @@ public:
 		}
 	}
 
+	void set_minimized(bool minimized) noexcept override
+	{
+		if (!minimized) {
+			// xdg-shell has no protocol request to un-minimize a window, so the window can only be
+			// restored by the user (e.g. via the desktop environment's taskbar). Therefore the state
+			// is not updated here - it should remain minimized until the window is actually restored;
+			// when the window is restored, its surface enters an output again, at which point
+			// notify_surface_entered() updates the state.
+			utki::logcat_debug("wayland_window::set_minimized(): xdg-shell has no way to un-minimize the window", '\n');
+			return;
+		}
+
+		if (!this->xdg_toplevel.can_minimize) {
+			// the compositor did not advertise the minimize capability via the wm_capabilities event,
+			// so it would ignore the set_minimized request
+			utki::logcat_debug("wayland_window::set_minimized(): the compositor does not support minimizing", '\n');
+			return;
+		}
+
+		// updates is_minimized_v in the base class
+		this->ruis::render::native_window::set_minimized(true);
+
+		xdg_toplevel_set_minimized(this->xdg_toplevel.toplevel);
+	}
+
+	/**
+	 * @brief Notify that the window's surface has entered an output.
+	 *
+	 * xdg-shell does not notify the client when a minimized window is un-minimized (restored)
+	 * by the user, so entering an output is used as the signal that the window has been restored,
+	 * and the minimized state is updated accordingly.
+	 */
+	void notify_surface_entered() noexcept
+	{
+		if (this->is_minimized()) {
+			// qualified call to the base class to update the state without going through the
+			// set_minimized() override, which ignores un-minimize requests (see above)
+			this->ruis::render::native_window::set_minimized(false);
+		}
+	}
+
 	void update_mouse_cursor()
 	{
 		auto& wayland_pointer = this->display.get().wayland_seat.wayland_pointer;

@@ -55,6 +55,10 @@ void wayland_surface_wrapper::wl_surface_enter(
 	}
 
 	window->notify_outputs_changed();
+
+	// xdg-shell does not notify when a minimized window is un-minimized (restored) by the user,
+	// entering an output is used as the signal that the window has been restored
+	window->ruis_native_window.get().notify_surface_entered();
 }
 
 void wayland_surface_wrapper::wl_surface_leave(

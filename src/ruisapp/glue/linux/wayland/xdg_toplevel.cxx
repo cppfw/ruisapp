@@ -236,3 +236,45 @@ void xdg_toplevel_wrapper::xdg_toplevel_close(
 		natwin.close_handler();
 	}
 }
+
+void xdg_toplevel_wrapper::xdg_toplevel_wm_capabilities(
+	void* data, //
+	xdg_toplevel* toplevel,
+	wl_array* capabilities
+)
+{
+	// the compositor advertises the window manager capabilities it supports;
+	// this event is sent once before the first xdg_surface.configure event
+
+	utki::assert(data, SL);
+	auto& self = *static_cast<xdg_toplevel_wrapper*>(data);
+
+	self.can_minimize = false;
+
+	auto caps = static_cast<const uint32_t*>(capabilities->data);
+	const size_t num_caps = capabilities->size / sizeof(uint32_t);
+
+	for (size_t i = 0; i < num_caps; ++i) {
+		if (*caps == XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE) {
+			self.can_minimize = true;
+			break;
+		}
+		++caps;
+	}
+
+	utki::log_debug([&](auto& o) {
+		o << "xdg_toplevel wm_capabilities: can_minimize = " << std::boolalpha << self.can_minimize << std::endl;
+	});
+}
+
+void xdg_toplevel_wrapper::xdg_toplevel_configure_bounds(
+	void*, //
+	xdg_toplevel*,
+	int32_t,
+	int32_t
+)
+{
+	// ruisapp does not constrain its window size, so the bounds advertised by the
+	// compositor are ignored; this handler exists only because libwayland-client aborts
+	// if an event is received for a listener function that is NULL.
+}

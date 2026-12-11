@@ -34,6 +34,9 @@ struct xdg_toplevel_wrapper {
 
 	xdg_toplevel* toplevel;
 
+	// true if the compositor advertised the minimize capability via the wm_capabilities event
+	bool can_minimize = false;
+
 	static void xdg_toplevel_configure(
 		void* data, //
 		xdg_toplevel* xdg_toplevel,
@@ -47,9 +50,27 @@ struct xdg_toplevel_wrapper {
 		xdg_toplevel* xdg_toplevel
 	);
 
+	static void xdg_toplevel_configure_bounds(
+		void* data, //
+		xdg_toplevel* xdg_toplevel,
+		int32_t width,
+		int32_t height
+	);
+
+	static void xdg_toplevel_wm_capabilities(
+		void* data, //
+		xdg_toplevel* xdg_toplevel,
+		wl_array* capabilities
+	);
+
 	constexpr static const xdg_toplevel_listener listener = {
 		.configure = &xdg_toplevel_configure,
 		.close = &xdg_toplevel_close,
+		// NOTE: libwayland-client aborts if an event is received for which the listener
+		// function is NULL, so configure_bounds must be handled (even if it is a no-op)
+		// since the xdg_wm_base interface is bound at a version that includes it.
+		.configure_bounds = &xdg_toplevel_configure_bounds,
+		.wm_capabilities = &xdg_toplevel_wm_capabilities,
 	};
 
 	xdg_toplevel_wrapper(
