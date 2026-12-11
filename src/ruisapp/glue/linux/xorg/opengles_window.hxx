@@ -172,6 +172,14 @@ public:
 		this->egl_surface.swap_frame_buffers();
 	}
 
+	bool is_render_pacing_enabled() const
+	{
+		// There is no portable way to detect frame completion for the X11 EGL surface
+		// (no EGLKHR_wait_presented or similar), so the render pacing is disabled and
+		// eglSwapBuffers() blocks internally on VSYNC as it used to.
+		return false;
+	}
+
 	void set_vsync_enabled_internal(bool enable) override
 	{
 		utki::assert(

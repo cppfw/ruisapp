@@ -420,6 +420,57 @@ public:
 		}
 	}
 
+	/**
+	 * @brief Returns true if the presentation of the previously submitted frame has completed
+	 * (i.e. the "frame is done").
+	 *
+	 * The glue layer main loop calls this method to decide whether a new frame can be rendered.
+	 * The default implementation returns true always, i.e. there is no way to detect the frame
+	 * completion and the renderer synchronizes internally (e.g. Vulkan swapchain fences).
+	 *
+	 * The rendering context must be bound when calling this method.
+	 */
+	virtual bool is_frame_done()
+	{
+		return true;
+	}
+
+	/**
+	 * @brief Get the refresh period of the monitor the window is on, in milliseconds.
+	 *
+	 * The default implementation returns 0 (unknown). It is used by the glue layer
+	 * to pace the main loop with the display refresh rate.
+	 */
+	virtual uint32_t get_refresh_period_ms()
+	{
+		return 0;
+	}
+
+	/**
+	 * @brief Returns true if the glue layer is able to detect whether the presentation
+	 * of the submitted frame has completed (see is_frame_done()).
+	 *
+	 * When this returns true, the glue layer paces the rendering with the display refresh rate
+	 * and defers the presentation of each frame until the refresh deadline of the monitor
+	 * the window is on.
+	 */
+	virtual bool is_frame_completion_supported() const
+	{
+		return false;
+	}
+
+	/**
+	 * @brief Returns true if the pacing of the rendering with the display refresh rate
+	 * (see is_frame_done()) is enabled for this window.
+	 *
+	 * True by default, can be overridden to return false for platforms or renderers
+	 * where the pacing can not work (e.g. the renderer does not use VSYNC internally).
+	 */
+	bool is_render_pacing_enabled() const
+	{
+		return true;
+	}
+
 	std::u32string get_string(XKeyEvent& event) const
 	{
 #ifndef X_HAVE_UTF8_STRING
