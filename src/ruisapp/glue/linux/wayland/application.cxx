@@ -435,10 +435,14 @@ void application_glue::render()
 		// are then swapped from the frame callback handler (app_window::wl_surface_frame_done())
 		// when the compositor signals that it is a good time to present the frame; the swap is fast
 		// and does not block, and the GPU work is already submitted by that time.
-		// TODO: render only dirty windows (when the dirty flag is introduced in the future).
+		// render only if the GUI is dirty (window::render() checks the dirty flag and does
+		// nothing otherwise); schedule the present (and the buffer swap from the frame
+		// callback) only if a frame was actually rendered, otherwise there is nothing to
+		// present and no need to ask the compositor for a frame.
 		win.render();
-
-		// request a frame from the compositor
-		win.schedule_present();
+		if (win.is_frame_rendered()) {
+			// request a frame from the compositor
+			win.schedule_present();
+		}
 	}
 }

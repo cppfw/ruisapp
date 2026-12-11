@@ -430,12 +430,16 @@ public:
 				// until the frame is done below, to sync the rendering with the refresh rate
 				win.render();
 				win.render_needed = false;
-				win.frame_pending = true;
+				if (win.is_frame_rendered()) {
+					win.frame_pending = true;
+				}
 			} else {
 				// no frame completion detection (or no VSYNC), render and present (swap) now
 				if (win.render_needed) {
 					win.render();
-					win.swap_frame_buffers();
+					if (win.is_frame_rendered()) {
+						win.swap_frame_buffers();
+					}
 					win.render_needed = false;
 				}
 			}

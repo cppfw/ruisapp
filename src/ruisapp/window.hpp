@@ -148,10 +148,29 @@ public:
 	 * early and swap the buffers of all the windows later, e.g. when the compositor signals
 	 * that it is a good time to present the frames.
 	 *
+	 * The rendering is performed only if needed: when the GUI tree has changed (the root
+	 * widget's dirty flag is set) or a re-layout is needed. Otherwise nothing is rendered
+	 * and the frame buffer keeps the previously rendered frame.
+	 *
 	 * Note that the frame buffers are not swapped by this method, use swap_frame_buffers()
-	 * for that.
+	 * for that. Use is_frame_rendered() after this method to check whether the frame buffer
+	 * has been actually rendered into, so that the caller can skip the buffer swap when
+	 * there is nothing to present.
 	 */
 	void render();
+
+	/**
+	 * @brief Check whether the window's frame buffer has been rendered into.
+	 *
+	 * The flag is set by render() when it actually performs the rendering and cleared
+	 * at the beginning of render() before the check. It lets the platform glue code skip
+	 * the frame buffer swap when the previous render() call did not render anything
+	 * (the GUI was not dirty), so no new frame needs to be presented.
+	 */
+	bool is_frame_rendered() const noexcept
+	{
+		return this->frame_rendered;
+	}
 
 	/**
 	 * @brief Swap the frame buffers of the window.
@@ -188,6 +207,12 @@ public:
 	 * @return the current content insets, in pixels.
 	 */
 	virtual ruis::sides<ruis::styled<ruis::length>> get_insets();
+
+private:
+	/**
+	 * @brief Set by render() when it actually renders into the frame buffer.
+	 */
+	bool frame_rendered = false;
 };
 
 } // namespace ruisapp

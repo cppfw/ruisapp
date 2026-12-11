@@ -115,7 +115,9 @@ void application_glue::render()
 {
 	for (auto& w : this->windows) {
 		w.second.get().render();
-		w.second.get().swap_frame_buffers();
+		if (w.second.get().is_frame_rendered()) {
+			w.second.get().swap_frame_buffers();
+		}
 	}
 }
 
