@@ -296,6 +296,21 @@ public:
 	// Surface extensions are needed for creating Vulkan surfaces (one per window) for presenting frames.
 	const utki::shared_ref<ruis::render::vulkan::device> device;
 #endif
+#ifdef RUISAPP_RENDER_OPENGL
+	// GLEW must be initialized once a GL context is made current. The render factory's
+	// constructor already uses GL functions (glGetString(), glEnable(), ...), so GLEW is
+	// initialized here, after the shared GL context window is created but before the factory.
+	// The other application glues (X11, SDL, Windows, macOS) call glewInit() in their window
+	// constructors; for Wayland there is no equivalent hook, so it is done here.
+	// (members are initialized in declaration order)
+	std::nullptr_t glew_init = [&]() {
+		this->shared_gl_context_native_window.get().bind_rendering_context();
+		if (auto glew_res = glewInit(); glew_res != GLEW_OK) {
+			throw std::runtime_error(utki::cat("GLEW initialization failed: ", glewGetErrorString(glew_res)));
+		}
+		return nullptr;
+	}();
+#endif
 	// concrete factory type, #ifdef by renderer
 #ifdef RUISAPP_RENDER_VULKAN
 	const utki::shared_ref<const ruis::render::vulkan::factory> render_factory;
