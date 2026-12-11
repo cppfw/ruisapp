@@ -74,9 +74,24 @@ struct wayland_surface_wrapper {
 
 	scale_and_dpi find_scale_and_dpi(const std::list<wayland_output_wrapper>& wayland_outputs);
 
+	// checks whether the surface is currently on any output
+	bool is_on_output() const noexcept
+	{
+		return !this->wayland_outputs.empty();
+	}
+
+	// checks whether the surface has been on any output at least once
+	bool has_ever_been_on_output() const noexcept
+	{
+		return this->ever_on_output;
+	}
+
 private:
 	// wayland outputs this surface is on
 	std::set<wl_output*> wayland_outputs;
+
+	// true if the surface has been on any output at least once
+	bool ever_on_output = false;
 
 	static void wl_surface_enter(
 		void* data, //
