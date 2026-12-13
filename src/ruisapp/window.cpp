@@ -39,11 +39,9 @@ void window::render()
 	}
 
 	this->gui.context.get().ren().ctx().apply([this]() {
-		this->gui.context.get().ren().ctx().clear_framebuffer_color();
-
-		// no clear of depth and stencil buffers, it will be done by individual widgets if needed
-
-		this->gui.render(this->gui.context.get().ren().ctx().initial_matrix);
+		// gui::render() clears the color buffer before rendering; depth and stencil
+		// buffers are not cleared, individual widgets clear them if needed.
+		this->gui.render();
 	});
 }
 

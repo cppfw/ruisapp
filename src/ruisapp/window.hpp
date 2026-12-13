@@ -200,8 +200,10 @@ private:
 	/**
 	 * @brief Set by render() when it renders into the frame buffer; reset by
 	 * swap_frame_buffers() after the buffers have been swapped.
+	 * Dirty initially, since the GUI tree is dirty initially as well, so that
+	 * the first frame is rendered and presented.
 	 */
-	bool dirty = false;
+	bool dirty = true;
 };
 
 } // namespace ruisapp
