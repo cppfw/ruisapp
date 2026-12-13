@@ -205,10 +205,32 @@ void xdg_toplevel_wrapper::xdg_toplevel_configure(
 	utki::assert(width >= 0, SL);
 	utki::assert(height >= 0, SL);
 
-	win.resize(
+	if (!self.wayland_surface.is_on_output() && self.wayland_surface.has_ever_been_on_output()) {
+		// The surface is currently not on any output, but has been on one before, i.e. the window is
+		// minimized or is in the middle of a minimize/restore transition. In this state the configure
+		// dimensions reported by the compositor can not be trusted: e.g. mutter computes the configure
+		// size as the window rect divided by the geometry scale, and the geometry scale falls back to 1
+		// when the window has no monitor assigned (which is the case while the window is minimized).
+		// As a result the compositor reports the size in physical pixels instead of logical ones, and
+		// applying it here would corrupt the logical window size (cur_window_dims) and double the
+		// window size once the window is restored.
+		// The window dimensions are refreshed when the surface (re-)enters an output, so it is safe to
+		// ignore the configure event in this state.
+		utki::logcat_debug(
+			"xdg_toplevel_configure(): ignoring configure size ", //
+			width, //
+			" x ", //
+			height, //
+			" because the surface is not on any output (window is minimized?)",
+			'\n'
+		);
+		return;
+	}
+
+	win.resize(natwin.adjust_compositor_dims(
 		{uint32_t(width), //
 		 uint32_t(height)}
-	);
+	));
 }
 
 void xdg_toplevel_wrapper::xdg_toplevel_close(
