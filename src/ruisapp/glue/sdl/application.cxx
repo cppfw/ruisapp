@@ -115,9 +115,8 @@ void application_glue::render()
 {
 	for (auto& w : this->windows) {
 		w.second.get().render();
-		if (w.second.get().is_frame_rendered()) {
-			w.second.get().swap_frame_buffers();
-		}
+		// the swap is skipped inside swap_frame_buffers() if nothing was rendered
+		w.second.get().swap_frame_buffers();
 	}
 }
 

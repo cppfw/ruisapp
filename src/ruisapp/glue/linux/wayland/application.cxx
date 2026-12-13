@@ -116,8 +116,6 @@ void app_window::schedule_present()
 	// the caller must check has_pending_frame_callback() before calling this function
 	utki::assert(!this->frame_callback, SL);
 
-	// TODO: render only if needed
-
 	this->frame_callback = this->ruis_native_window.get().make_frame_callback();
 
 	wl_callback_add_listener(
@@ -436,12 +434,12 @@ void application_glue::render()
 		// when the compositor signals that it is a good time to present the frame; the swap is fast
 		// and does not block, and the GPU work is already submitted by that time.
 		// render only if the GUI is dirty (window::render() checks the dirty flag and does
-		// nothing otherwise); schedule the present (and the buffer swap from the frame
-		// callback) only if a frame was actually rendered, otherwise there is nothing to
-		// present and no need to ask the compositor for a frame.
-		win.render();
-		if (win.is_frame_rendered()) {
-			// request a frame from the compositor
+		// nothing otherwise); ask the compositor for a frame only if the GUI is dirty, so
+		// that there is something to present (the buffer swap is done from the frame
+		// callback below); otherwise there is nothing to present and no need to ask the
+		// compositor for a frame.
+		if (win.gui.is_dirty()) {
+			win.render();
 			win.schedule_present();
 		}
 	}

@@ -29,17 +29,14 @@ window::window(utki::shared_ref<ruis::context> ruis_context) :
 
 void window::render()
 {
-	this->frame_rendered = false;
+	// Render only if needed: when the GUI tree has changed (the GUI's dirty flag is set).
+	// A pending re-layout implies the dirty flag as well. Otherwise the framebuffer is left
+	// untouched and keeps the previously rendered frame, so it must not be cleared.
+	this->dirty = this->gui.is_dirty();
 
-	// Render only if needed: when the GUI tree has changed (the root widget's dirty flag is
-	// set) or a re-layout is needed (which implies dirty as well). Otherwise the framebuffer
-	// is left untouched and keeps the previously rendered frame, so it must not be cleared.
-	const auto& root = this->gui.get_root();
-	if (!root.is_layout_dirty() && !root.is_dirty()) {
+	if (!this->dirty) {
 		return;
 	}
-
-	this->frame_rendered = true;
 
 	this->gui.context.get().ren().ctx().apply([this]() {
 		this->gui.context.get().ren().ctx().clear_framebuffer_color();
@@ -52,6 +49,13 @@ void window::render()
 
 void window::swap_frame_buffers()
 {
+	if (!this->dirty) {
+		// render() did not render anything, so there is nothing to present
+		return;
+	}
+
+	this->dirty = false;
+
 	auto& ctx = this->gui.context.get().ren().ctx();
 
 	// apply() binds the window's rendering context, as some graphics APIs

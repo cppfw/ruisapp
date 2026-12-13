@@ -148,34 +148,22 @@ public:
 	 * early and swap the buffers of all the windows later, e.g. when the compositor signals
 	 * that it is a good time to present the frames.
 	 *
-	 * The rendering is performed only if needed: when the GUI tree has changed (the root
-	 * widget's dirty flag is set) or a re-layout is needed. Otherwise nothing is rendered
-	 * and the frame buffer keeps the previously rendered frame.
+	 * The rendering is performed only if needed: when the GUI tree has changed (the GUI's
+	 * dirty flag is set). Otherwise nothing is rendered and the frame buffer keeps the
+	 * previously rendered frame.
 	 *
 	 * Note that the frame buffers are not swapped by this method, use swap_frame_buffers()
-	 * for that. Use is_frame_rendered() after this method to check whether the frame buffer
-	 * has been actually rendered into, so that the caller can skip the buffer swap when
-	 * there is nothing to present.
+	 * for that; the swap is skipped automatically when render() did not render anything
+	 * (the GUI was not dirty), so there is nothing to present.
 	 */
 	void render();
-
-	/**
-	 * @brief Check whether the window's frame buffer has been rendered into.
-	 *
-	 * The flag is set by render() when it actually performs the rendering and cleared
-	 * at the beginning of render() before the check. It lets the platform glue code skip
-	 * the frame buffer swap when the previous render() call did not render anything
-	 * (the GUI was not dirty), so no new frame needs to be presented.
-	 */
-	bool is_frame_rendered() const noexcept
-	{
-		return this->frame_rendered;
-	}
 
 	/**
 	 * @brief Swap the frame buffers of the window.
 	 *
 	 * Binds the window's rendering context if needed and swaps the buffers.
+	 * The swap is skipped when the last render() call did not render anything
+	 * (the GUI was not dirty), so no new frame needs to be presented.
 	 * Note that on some platforms (e.g. Linux/X11 with VSYNC enabled) this call may block
 	 * until the next vertical blank.
 	 */
@@ -210,9 +198,10 @@ public:
 
 private:
 	/**
-	 * @brief Set by render() when it actually renders into the frame buffer.
+	 * @brief Set by render() when it renders into the frame buffer; reset by
+	 * swap_frame_buffers() after the buffers have been swapped.
 	 */
-	bool frame_rendered = false;
+	bool dirty = false;
 };
 
 } // namespace ruisapp

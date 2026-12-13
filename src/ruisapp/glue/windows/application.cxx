@@ -186,19 +186,20 @@ void application_glue::render()
 			}
 
 			// render the GUI content only, defer the presentation (the buffer swap)
-			// until the frame is done below, to sync the rendering with the refresh rate
-			win.render();
-			win.render_needed = false;
-			if (win.is_frame_rendered()) {
+			// until the frame is done below, to sync the rendering with the refresh rate.
+			// Only request the deferred presentation if a frame is actually rendered,
+			// otherwise there is nothing to present.
+			if (win.gui.is_dirty()) {
+				win.render();
 				win.frame_pending = true;
 			}
+			win.render_needed = false;
 		} else {
-			// no frame completion detection (or no VSYNC), render and present (swap) now
+			// no frame completion detection (or no VSYNC), render and present (swap) now;
+			// the swap is skipped inside window::swap_frame_buffers() if nothing was rendered
 			if (win.render_needed) {
 				win.render();
-				if (win.is_frame_rendered()) {
-					win.swap_frame_buffers();
-				}
+				win.swap_frame_buffers();
 				win.render_needed = false;
 			}
 		}
