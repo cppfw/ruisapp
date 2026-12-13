@@ -148,8 +148,13 @@ public:
 	 * early and swap the buffers of all the windows later, e.g. when the compositor signals
 	 * that it is a good time to present the frames.
 	 *
+	 * The rendering is performed only if needed: when the GUI tree has changed (the GUI's
+	 * dirty flag is set). Otherwise nothing is rendered and the frame buffer keeps the
+	 * previously rendered frame.
+	 *
 	 * Note that the frame buffers are not swapped by this method, use swap_frame_buffers()
-	 * for that.
+	 * for that; the swap is skipped automatically when render() did not render anything
+	 * (the GUI was not dirty), so there is nothing to present.
 	 */
 	void render();
 
@@ -157,6 +162,8 @@ public:
 	 * @brief Swap the frame buffers of the window.
 	 *
 	 * Binds the window's rendering context if needed and swaps the buffers.
+	 * The swap is skipped when the last render() call did not render anything
+	 * (the GUI was not dirty), so no new frame needs to be presented.
 	 * Note that on some platforms (e.g. Linux/X11 with VSYNC enabled) this call may block
 	 * until the next vertical blank.
 	 */
@@ -188,6 +195,15 @@ public:
 	 * @return the current content insets, in pixels.
 	 */
 	virtual ruis::sides<ruis::styled<ruis::length>> get_insets();
+
+private:
+	/**
+	 * @brief Set by render() when it renders into the frame buffer; reset by
+	 * swap_frame_buffers() after the buffers have been swapped.
+	 * Dirty initially, since the GUI tree is dirty initially as well, so that
+	 * the first frame is rendered and presented.
+	 */
+	bool dirty = true;
 };
 
 } // namespace ruisapp
