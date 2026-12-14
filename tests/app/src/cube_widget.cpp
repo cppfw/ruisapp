@@ -63,21 +63,23 @@ cube_widget::cube_widget(
 
 void cube_widget::update(uint32_t dt)
 {
-	this->fpsSecCounter += dt;
-	++this->fps;
 	// NOLINTNEXTLINE(cppcoreguidelines-avoid-magic-numbers)
 	this->rot *=
 		ruis::quat().set_rotation(r4::vector3<float>(1, 2, 1).normalize(), 1.5f * (float(dt) / std::milli::den));
-	if (this->fpsSecCounter >= std::milli::den) {
-		std::cout << "fps = " << std::dec << fps << std::endl;
-		this->fpsSecCounter = 0;
+	++this->ups;
+	this->sec_counter += dt;
+	if (this->sec_counter >= std::milli::den) {
+		std::cout << "fps = " << std::dec << this->fps << " ups = " << this->ups << std::endl;
 		this->fps = 0;
+		this->ups = 0;
+		this->sec_counter = 0;
 	}
 	this->set_dirty();
 }
 
 void cube_widget::render(const ruis::mat4& matrix) const
 {
+	++this->fps;
 	ruis::mat4 matr(matrix);
 	matr.scale(this->rect().d);
 	// NOLINTNEXTLINE(cppcoreguidelines-avoid-magic-numbers)
