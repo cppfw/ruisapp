@@ -149,7 +149,6 @@ ifeq ($(os), linux)
     ifneq ($(config), emsc)
         $(eval $(call ruisapp_rules,opengl,xorg))
         $(eval $(call ruisapp_rules,opengles,xorg))
-        # $(eval $(call ruisapp_rules,opengl,wayland))
         $(eval $(call ruisapp_rules,opengles,wayland))
         $(eval $(call ruisapp_rules,opengl,sdl))
     endif

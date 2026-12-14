@@ -23,10 +23,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #include <ruis/widget/widget.hpp>
 
-#ifdef RUISAPP_RENDER_OPENGL
-#	include <ruis/render/opengl/context.hpp>
-
-#elif defined(RUISAPP_RENDER_OPENGLES)
+#ifdef RUISAPP_RENDER_OPENGLES
 #	include <ruis/render/opengles/context.hpp>
 
 #elif defined(RUISAPP_RENDER_VULKAN)
@@ -230,11 +227,6 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 		auto sp = utki::make_shared<const ruis::render::vulkan::surface>(vdev, vk_surf);
 		return utki::make_shared<ruis::render::vulkan::context>(win_ref, sp, this->render_factory);
 	}(ruis_native_window);
-#elif defined(RUISAPP_RENDER_OPENGL)
-	auto render_context = utki::make_shared<ruis::render::opengl::context>(
-		ruis_native_window, //
-		this->render_factory
-	);
 #elif defined(RUISAPP_RENDER_OPENGLES)
 	auto render_context = utki::make_shared<ruis::render::opengles::context>(
 		ruis_native_window, //
@@ -291,7 +283,7 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 
 	auto& ret_win = this->windows.back().second.get();
 
-#if defined(RUISAPP_RENDER_OPENGL) || defined(RUISAPP_RENDER_OPENGLES)
+#ifdef RUISAPP_RENDER_OPENGLES
 	// EGL surface for the window is not created yet at this point.
 	// In Wayland the EGL surface is created asynchronously.
 	// Some further calls (e.g. set_vsync_enabled()) rely on the EGL surface to be created,

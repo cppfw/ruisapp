@@ -29,12 +29,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include <wayland-client-protocol.h>
 #include <wayland-egl.h> // Wayland EGL MUST be included before EGL headers
 
-#ifdef RUISAPP_RENDER_OPENGL
-#	include <GL/glew.h>
-#	include <ruis/render/opengl/context.hpp>
-#	include <ruis/render/opengl/factory.hpp>
-
-#elif defined(RUISAPP_RENDER_VULKAN)
+#ifdef RUISAPP_RENDER_VULKAN
 #	include <vulkan/vulkan.h>
 #	include <vulkan/vulkan_wayland.h>
 #	include <ruis/render/vulkan/context.hpp>

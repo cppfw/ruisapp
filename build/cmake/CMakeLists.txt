@@ -196,7 +196,6 @@ if(LINUX)
 
     ruisapp_declare_variant(opengl xorg INSTALL_HEADERS)
     ruisapp_declare_variant(opengles xorg)
-    ruisapp_declare_variant(opengl wayland)
     ruisapp_declare_variant(opengles wayland)
     ruisapp_declare_variant(opengl sdl)
     ruisapp_declare_variant(opengles sdl)
@@ -424,7 +423,6 @@ if(LINUX)
         TARGETS
             ${PROJECT_NAME}-opengl-xorg
             ${PROJECT_NAME}-opengles-xorg
-            ${PROJECT_NAME}-opengl-wayland
             ${PROJECT_NAME}-opengles-wayland
             ${PROJECT_NAME}-opengl-sdl
             ${PROJECT_NAME}-opengles-sdl
@@ -507,11 +505,11 @@ endfunction()
 if(LINUX)
     # On Linux there is a test app for every ruisapp-<renderer>-<backend> variant,
     # named <library-name>-test.
-    foreach(renderer opengl opengles)
-        foreach(backend xorg wayland sdl)
-            ruisapp_declare_test_app(${renderer} ${backend})
-        endforeach()
-    endforeach()
+    ruisapp_declare_test_app(opengl xorg)
+    ruisapp_declare_test_app(opengles xorg)
+    ruisapp_declare_test_app(opengles wayland)
+    ruisapp_declare_test_app(opengl sdl)
+    ruisapp_declare_test_app(opengles sdl)
     ruisapp_declare_test_app(vulkan xorg)
     ruisapp_declare_test_app(vulkan wayland)
 else()

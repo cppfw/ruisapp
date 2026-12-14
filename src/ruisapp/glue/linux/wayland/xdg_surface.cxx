@@ -89,7 +89,7 @@ void xdg_surface_wrapper::xdg_surface_configure(
 
 	auto& win = *window;
 
-#if defined(RUISAPP_RENDER_OPENGL) || defined(RUISAPP_RENDER_OPENGLES)
+#ifdef RUISAPP_RENDER_OPENGLES
 	auto& natwin = win.ruis_native_window.get();
 	// The configure event can come several times for the same xdg_surface
 	// because we do several surface commits during the initial configuration,
