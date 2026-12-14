@@ -81,6 +81,9 @@ define ruisapp_rules
             this_cxxflags += -D RUISAPP_BACKEND_WAYLAND
         else ifeq ($2,xorg)
             this_ldlibs += -l X11
+            # X11 Presentation extension: non-blocking frame presentation and the
+            # PresentCompleteNotify frame-completion events (see glue/linux/xorg).
+            this_ldlibs += -l Xpresent
         else
         endif
 
