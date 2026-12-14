@@ -399,6 +399,10 @@ native_window::native_window(
 			throw std::runtime_error("GLEW initialization failed");
 		}
 	}
+
+	// GL sync objects are core since GL 3.2, they are used for the non-blocking
+	// frame completion detection (see is_frame_done()).
+	this->gl_sync_supported = glewIsSupported("GL_VERSION_3_2") == GL_TRUE;
 #	endif
 }
 #endif
@@ -438,6 +442,34 @@ void native_window::swap_frame_buffers()
 	// by the render context itself (vkQueuePresentKHR / IDXGISwapChain::Present).
 #elif defined(RUISAPP_RENDER_OPENGL)
 	SwapBuffers(this->device_context.context);
+	if (this->is_vsync_enabled()) {
+		if (this->gl_sync_supported) {
+			// Delete the previous frame's fence first, otherwise the fences would
+			// accumulate when they are not polled by the glue layer in time
+			// (e.g. no render pacing or the loop is busy).
+			if (this->present_fence) {
+				glDeleteSync(this->present_fence);
+				this->present_fence = nullptr;
+			}
+
+			// Record a fence on the submitted frame so that the glue layer can detect
+			// non-blockingly when its presentation is done (see is_frame_done()).
+			//
+			// With VSYNC on, SwapBuffers() only queues the present and returns
+			// immediately, so the glue layer must not submit the next frame until the
+			// queued present is done, otherwise the new frame latches to a later vsync
+			// boundary, adding a frame or two of visible lag (it is noticeable when an
+			// app renders a mouse cursor itself).
+			//
+			// The fence signals when all previously submitted GPU work, including the
+			// presentation just queued by SwapBuffers(), is done, which is equivalent to
+			// what glFinish() used to provide, but without blocking the UI thread.
+			this->present_fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+		} else {
+			// Fallback for GL < 3.2: blocking wait for the submitted frame to be done.
+			glFinish();
+		}
+	}
 #elif defined(RUISAPP_RENDER_OPENGLES)
 	this->egl_surface.swap_frame_buffers();
 #else
@@ -533,4 +565,117 @@ void native_window::set_fullscreen_internal(bool enable)
 			SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
 		);
 	}
+}
+
+bool native_window::is_frame_done()
+{
+#ifdef RUISAPP_RENDER_OPENGL
+	if (!this->present_fence) {
+		return true;
+	}
+
+	auto res = glClientWaitSync(this->present_fence, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+	if (res == GL_ALREADY_SIGNALED || res == GL_CONDITION_SATISFIED ||
+		// on error do not stall the main loop, treat the frame as done
+		res == GL_WAIT_FAILED)
+	{
+		glDeleteSync(this->present_fence);
+		this->present_fence = nullptr;
+		return true;
+	}
+
+	// GL_TIMEOUT_EXPIRED: the frame is not presented yet.
+	return false;
+#else
+	// renderers other than OpenGL do not provide a way to detect the frame completion
+	// and they synchronize internally, so the frame is always reported as done
+	return true;
+#endif
+}
+
+bool native_window::is_frame_completion_supported() const
+{
+#ifdef RUISAPP_RENDER_OPENGL
+	return this->gl_sync_supported;
+#else
+	return false;
+#endif
+}
+
+bool native_window::is_render_pacing_enabled() const
+{
+#ifdef RUISAPP_RENDER_OPENGL
+	return true;
+#else
+	// renderers other than OpenGL (Vulkan, DirectX 12, OpenGL ES) either handle the
+	// presentation inside the render context (so the glue layer can not defer it) or
+	// can not detect the frame completion, so they keep the blocking behaviour
+	return false;
+#endif
+}
+
+void native_window::set_vsync_enabled_internal(bool enable)
+{
+#ifdef RUISAPP_RENDER_OPENGL
+	utki::assert(
+		[this]() {
+			// wglSwapIntervalEXT() affects the rendering context that is current on this
+			// thread, so the rendering context must be bound when this is called
+			// (ruis::render::context::set_vsync_enabled() binds it before calling this).
+			return wglGetCurrentContext() == this->opengl_context.context;
+		},
+		SL
+	);
+
+	// set the number of frames SwapBuffers() waits for (v-sync) via WGL_EXT_swap_control,
+	// if the extension is not available, the v-sync state is tracked by the ruis layer only
+	if (this->display.get().wgl_procedures.wgl_swap_interval_ext != nullptr) {
+		this->display.get().wgl_procedures.wgl_swap_interval_ext(enable ? 1 : 0);
+	}
+#else
+	static_cast<void>(enable);
+#endif
+}
+
+uint32_t native_window::get_refresh_period_ms()
+{
+	const HMONITOR monitor = MonitorFromWindow(this->window.handle, MONITOR_DEFAULTTONEAREST);
+	if (monitor == nullptr) {
+		return 0;
+	}
+
+	if (monitor == this->cached_refresh_period_monitor) {
+		// the window is still on the same monitor, return the cached refresh period
+		return this->cached_refresh_period_ms;
+	}
+
+	// the window was moved to another monitor (or nothing is cached yet),
+	// query the refresh rate of that monitor
+
+	MONITORINFOEXW mi{};
+	mi.cbSize = sizeof(mi);
+	if (GetMonitorInfoW(monitor, &mi) == 0) {
+		this->cached_refresh_period_monitor = monitor;
+		this->cached_refresh_period_ms = 0;
+		return 0;
+	}
+
+	DEVMODEW dm{};
+	dm.dmSize = sizeof(dm);
+	if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) == 0) {
+		this->cached_refresh_period_monitor = monitor;
+		this->cached_refresh_period_ms = 0;
+		return 0;
+	}
+
+	uint32_t refresh_period_ms = 0;
+	const uint32_t display_frequency_hz = dm.dmDisplayFrequency;
+	if (display_frequency_hz > 0) {
+		refresh_period_ms = 1000u / display_frequency_hz;
+	}
+
+	this->cached_refresh_period_monitor = monitor;
+	this->cached_refresh_period_ms = refresh_period_ms;
+
+	return refresh_period_ms;
 }

@@ -57,6 +57,8 @@ public:
 	struct wgl_procedures_wrapper {
 		PFNWGLCHOOSEPIXELFORMATARBPROC wgl_choose_pixel_format_arb = nullptr;
 		PFNWGLCREATECONTEXTATTRIBSARBPROC wgl_create_context_attribs_arb = nullptr;
+		// WGL_EXT_swap_control is used for the vsync control (see native_window::set_vsync_enabled_internal()).
+		PFNWGLSWAPINTERVALEXTPROC wgl_swap_interval_ext = nullptr;
 
 		wgl_procedures_wrapper();
 

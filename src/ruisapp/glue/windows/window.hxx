@@ -21,6 +21,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 #include <ruis/render/native_window.hpp>
@@ -28,6 +29,10 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include <utki/windows.hpp>
 
 #include "../../window.hpp"
+
+#ifdef RUISAPP_RENDER_OPENGL
+#	include <GL/glew.h>
+#endif
 
 #ifdef RUISAPP_RENDER_OPENGLES
 #	include "../egl_utils.hxx"
@@ -104,6 +109,22 @@ class native_window : public ruis::render::native_window
 
 	r4::rectangle<int> before_fullscreen_window_rect{0, 0, 0, 0};
 
+#ifdef RUISAPP_RENDER_OPENGL
+	// True if the OpenGL renderer supports sync objects (core since GL 3.2), used for
+	// the non-blocking frame completion detection (see is_frame_done()).
+	bool gl_sync_supported = false;
+
+	// Fence of the most recently submitted frame, used to detect non-blockingly when
+	// the presentation of that frame is done (see is_frame_done()).
+	// nullptr if no frame is pending.
+	GLsync present_fence = nullptr;
+#endif
+
+	// Cached refresh period (in milliseconds) of the monitor the window is currently on;
+	// recomputed when the window is moved to another monitor. 0 means the refresh rate is unknown.
+	HMONITOR cached_refresh_period_monitor = nullptr;
+	uint32_t cached_refresh_period_ms = 0;
+
 public:
 	using window_id_type = HWND;
 
@@ -175,5 +196,45 @@ public:
 	}
 
 	void set_fullscreen_internal(bool enable) override;
+
+	void set_vsync_enabled_internal(bool enable) override;
+
+	/**
+	 * @brief Check whether the most recently submitted frame is done.
+	 *
+	 * Used to implement the deferred presentation: the buffer swap is deferred until
+	 * the presentation of the previously submitted frame is done, so that the next frame
+	 * is not queued behind the pending present (which would add a frame of latency).
+	 *
+	 * The non-OpenGL renderers do not provide a way to detect the frame completion and
+	 * they synchronize internally, so for them this returns true always.
+	 * The rendering context must be bound when calling this method.
+	 */
+	bool is_frame_done();
+
+	/**
+	 * @brief Get the refresh period of the monitor the window is currently on, in milliseconds.
+	 *
+	 * Returns 0 if the refresh rate is unknown. Used by the glue layer to pace the main
+	 * loop with the display refresh rate (see application_glue::get_wait_ms()).
+	 */
+	uint32_t get_refresh_period_ms();
+
+	/**
+	 * @brief Check whether the renderer is able to detect when a submitted frame is done.
+	 *
+	 * When this returns true, the glue layer paces the rendering with the display refresh
+	 * rate and defers the presentation of each frame until the frame is done.
+	 */
+	bool is_frame_completion_supported() const;
+
+	/**
+	 * @brief Check whether the render pacing is enabled for this window.
+	 *
+	 * Returns false for the renderers that can not detect the frame completion (e.g. the
+	 * OpenGL ES renderers over EGL), in which case the render call blocks on the vsync
+	 * wait inside the swap as it used to.
+	 */
+	bool is_render_pacing_enabled() const;
 };
 } // namespace

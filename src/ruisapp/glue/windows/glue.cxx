@@ -19,6 +19,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 /* ================ LICENSE END ================ */
 
+#include <algorithm>
 #include <cstdlib>
 #include <ratio>
 
@@ -138,6 +139,12 @@ void winmain(
 		uint32_t timeout = glue.updater.get().update();
 
 		glue.render();
+
+		if (auto paced_wait_ms = glue.get_wait_ms(); paced_wait_ms != 0) {
+			// limit the wait to the expected refresh period, so that the loop resumes
+			// close to the vertical blank boundary to present the next frame
+			timeout = std::min(timeout, paced_wait_ms);
+		}
 
 		DWORD status = MsgWaitForMultipleObjectsEx(
 			0, // number of handles to wait for
