@@ -220,6 +220,17 @@ class xorg_window : public ruis::render::native_window
 				cascade_px,
 				cascade_px
 			);
+
+			if (this->display.present_supported) {
+				// select the Present extension frame completion notifications for this window,
+				// so that the main loop is notified when a presented frame is done
+				// (see the PresentCompleteNotify handling in application_glue).
+				XPresentSelectInput(
+					this->display.xorg_display.display, //
+					this->window,
+					PresentCompleteNotifyMask
+				);
+			}
 		}
 
 		xorg_window_wrapper(const xorg_window_wrapper&) = delete;

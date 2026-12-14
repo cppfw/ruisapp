@@ -21,6 +21,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #pragma once
 
+#include <X11/extensions/Xpresent.h>
 #include <gtk/gtk.h>
 
 #ifdef RUISAPP_RENDER_OPENGL
@@ -38,6 +39,13 @@ class display_wrapper
 {
 public:
 	xorg_display_wrapper xorg_display;
+
+	// X11 Presentation extension (https://www.x.org/releases/X11R7.7/doc/xextproto/present.html).
+	// When it is supported by the X server, the presentation of the rendered frames is done
+	// asynchronously by the X server and it emits a PresentCompleteNotify event when the
+	// frame is presented on the screen, which is used to pace the rendering.
+	bool present_supported = false;
+	int present_opcode = 0;
 
 	struct xorg_input_method_wrapper {
 		const XIM xim;
@@ -140,6 +148,28 @@ public:
 			}
 		}
 #endif
+
+		{
+			// Query the X11 Presentation extension, it is renderer agnostic. When it is
+			// available, the presentation of the rendered frames is non-blocking and the
+			// X server emits a PresentCompleteNotify event when a frame is presented.
+			int major_opcode = 0;
+			int event_base = 0;
+			int error_base = 0;
+			this->present_supported = XPresentQueryExtension(
+				this->xorg_display.display, //
+				&major_opcode,
+				&event_base,
+				&error_base
+			);
+			if (this->present_supported) {
+				this->present_opcode = major_opcode;
+				std::cout << "X11 Present extension is supported, opcode: " << major_opcode << std::endl;
+			} else {
+				std::cout << "X11 Present extension is not supported, frame completion detection is unavailable"
+						  << std::endl;
+			}
+		}
 	}
 
 	display_wrapper(const xorg_display_wrapper&) = delete;

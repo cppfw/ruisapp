@@ -23,6 +23,7 @@ Build-Depends:
 		libgtk-4-dev,
 		libwayland-dev,
 		libxkbcommon-dev,
+		libxpresent-dev,
 		libsdl2-dev
 Build-Depends-Indep: doxygen
 Standards-Version: 3.9.5

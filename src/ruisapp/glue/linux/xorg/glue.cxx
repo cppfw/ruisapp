@@ -125,6 +125,18 @@ public:
 	 * The flag is cleared once the frame is presented (see application_glue::render()).
 	 */
 	bool frame_pending = false;
+
+	/**
+	 * @brief True while a frame rendered due to a dirty GUI has been submitted for
+	 * presentation through the X11 Present extension, but the PresentCompleteNotify
+	 * event for it has not been received yet.
+	 *
+	 * The Present extension makes the frame presentation non-blocking, so the main loop
+	 * can keep running (updating the GUI) while the frame is being presented. This flag
+	 * is used to avoid submitting a new frame before the previous one is presented.
+	 * It is cleared when the PresentCompleteNotify event is received (see the main loop).
+	 */
+	bool present_frame_pending = false;
 };
 } // namespace
 
@@ -394,6 +406,27 @@ public:
 		for (const auto& w : this->windows) {
 			auto& win = w.second.get();
 			auto& nat_win = win.ruis_native_window.get();
+
+			if (this->display.get().present_supported) {
+				// The X11 Present extension is available: the presentation of the rendered
+				// frames is non-blocking and the X server emits a PresentCompleteNotify event
+				// when a frame is presented on the screen. Render and submit the frame only
+				// when the previous frame has been presented, so that the main loop can keep
+				// running (updating the GUI) while the frame is being presented.
+				if (!win.gui.is_dirty()) {
+					continue;
+				}
+
+				if (win.present_frame_pending) {
+					// the previous frame is not presented yet, skip rendering
+					continue;
+				}
+
+				win.render();
+				win.swap_frame_buffers();
+				win.present_frame_pending = true;
+				continue;
+			}
 
 			if (nat_win.is_render_pacing_enabled() && nat_win.is_frame_completion_supported() &&
 				nat_win.is_vsync_enabled())
@@ -708,6 +741,31 @@ int main(int argc, const char** argv)
 				glue.display.get().xorg_display.display, //
 				&event
 			);
+
+			if (event.type == GenericEvent) {
+				// The Present extension events are delivered as generic events. For generic
+				// events the event.xany.window field overlaps with the extension opcode, so
+				// the window can not be looked up via get_window(event.xany.window), it must
+				// be taken from the Present event itself.
+				// Present events are XGE cookie events: their data is not part of the XEvent
+				// structure, it must be retrieved via XGetEventData() and released via
+				// XFreeEventData().
+				if (event.xgeneric.extension == glue.display.get().present_opcode) {
+					// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast, "the XEvent structure overlaps with the XGenericEventCookie structure")
+					auto* cookie = reinterpret_cast<XGenericEventCookie*>(&event);
+					if (XGetEventData(glue.display.get().xorg_display.display, cookie)) {
+						if (cookie->evtype == PresentCompleteNotify) {
+							// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast, "the cookie data is laid out as the Present event structure")
+							auto* complete_notify = reinterpret_cast<const XPresentCompleteNotifyEvent*>(cookie->data);
+							if (auto* complete_win = glue.get_window(complete_notify->window)) {
+								complete_win->present_frame_pending = false;
+							}
+						}
+						XFreeEventData(glue.display.get().xorg_display.display, cookie);
+					}
+				}
+				continue;
+			}
 
 			// get the window the event is sent to
 			auto window = glue.get_window(event.xany.window);
