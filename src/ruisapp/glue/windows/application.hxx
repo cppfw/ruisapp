@@ -55,22 +55,12 @@ public:
 	utki::flags<ruis::mouse_button> mouse_button_state = false;
 
 	/**
-	 * @brief True if there is something to render in this window.
-	 *
-	 * The flag is set when the GUI of the window changes (GUI events, posted GUI
-	 * modifications, resize), it is used by the main loop to render only the windows
-	 * that need it (see application_glue::render()).
-	 * The flag is cleared when the window is rendered.
-	 */
-	bool render_needed = true;
-
-	/**
-	 * @brief True while a frame rendered due to render_needed has not been presented yet.
+	 * @brief True while a frame rendered due to a dirty GUI has not been presented yet.
 	 *
 	 * When frame completion detection is available (see
 	 * native_window::is_frame_completion_supported()), the main loop skips rendering
-	 * the window until the presentation of the frame rendered for the render_needed = true
-	 * flag is done, otherwise the newly rendered frame would be queued behind the pending
+	 * the window until the presentation of the frame rendered for the dirty GUI is
+	 * done, otherwise the newly rendered frame would be queued behind the pending
 	 * one and latched to a later refresh boundary, adding a frame of latency.
 	 * The flag is cleared once the frame is presented (see application_glue::render()).
 	 */
@@ -183,7 +173,8 @@ public:
 	/**
 	 * @brief Render the windows of the application in the main loop.
 	 *
-	 * Only the windows that need rendering (see app_window::render_needed) are rendered.
+	 * Only the windows with a dirty GUI (see ruis::gui::is_dirty()) are rendered - the GUI
+	 * components mark the GUI dirty when they change something that affects the rendering.
 	 *
 	 * When the window's renderer supports frame completion detection (see
 	 * native_window::is_frame_completion_supported()), rendering is additionally paced

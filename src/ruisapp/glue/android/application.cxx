@@ -168,7 +168,6 @@ void application_glue::render()
 {
 	if (this->window.has_value()) {
 		this->window.value().render();
-		// the swap is skipped inside swap_frame_buffers() if nothing was rendered
 		this->window.value().swap_frame_buffers();
 	}
 }

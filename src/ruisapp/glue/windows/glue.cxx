@@ -138,14 +138,6 @@ void winmain(
 
 		uint32_t timeout = glue.updater.get().update();
 
-		if (glue.updater.get().has_updated()) {
-			// updateables (e.g. animations) may have modified the GUI, mark all windows
-			// for rendering, as it is not known which windows the updateables have modified
-			for (const auto& w : glue.get_windows()) {
-				w.second.get().render_needed = true;
-			}
-		}
-
 		glue.render();
 
 		if (auto paced_wait_ms = glue.get_wait_ms(); paced_wait_ms != 0) {

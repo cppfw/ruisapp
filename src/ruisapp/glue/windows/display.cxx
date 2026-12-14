@@ -121,12 +121,6 @@ LRESULT CALLBACK window_procedure(
 
 	auto& natwin = win.ruis_native_window.get();
 
-	// Window messages (input events, resize, paint, DPI change) may have changed the GUI,
-	// so mark the window as needing rendering (see app_window::render_needed). The
-	// render-on-demand logic (application_glue::render()) skips the rendering if the window
-	// has already been rendered and no new message has arrived since.
-	win.render_needed = true;
-
 	switch (msg) {
 		case WM_ACTIVATE:
 			// TODO: do something on activate/deactivate?
@@ -389,9 +383,11 @@ LRESULT CALLBACK window_procedure(
 			}
 			return 0;
 		case WM_PAINT:
-			// The window is marked as needing rendering above (see render_needed), so
-			// the main loop will redraw the contents. Here we just tell Windows that
-			// the update region is processed, so that WM_PAINT does not repeat.
+			// The window contents may have been invalidated (e.g. after the window was
+			// uncovered or moved), so mark the GUI dirty - the main loop will render and
+			// present the new frame. Here we also tell Windows that the update region is
+			// processed, so that WM_PAINT does not repeat.
+			win.gui.set_dirty();
 			ValidateRect(
 				hwnd, //
 				NULL

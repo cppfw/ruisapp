@@ -115,22 +115,12 @@ public:
 	ruis::vec2 new_win_dims{-1, -1};
 
 	/**
-	 * @brief True if there is something to render in this window.
-	 *
-	 * The flag is set when the GUI of the window changes (GUI events, posted GUI
-	 * modifications, resize), it is used by the main loop to render only the windows
-	 * that need it (see application_glue::render()).
-	 * The flag is cleared when the window is rendered.
-	 */
-	bool render_needed = true;
-
-	/**
-	 * @brief True while a frame rendered due to render_needed has not been presented yet.
+	 * @brief True while a frame rendered due to a dirty GUI has not been presented yet.
 	 *
 	 * When frame completion detection is available (see
 	 * native_window::is_frame_completion_supported()), the main loop skips rendering
-	 * the window until the presentation of the frame rendered for the render_needed = true
-	 * flag is done, otherwise the newly rendered frame would be queued behind the pending
+	 * the window until the presentation of the frame rendered for the dirty GUI is
+	 * done, otherwise the newly rendered frame would be queued behind the pending
 	 * one and latched to a later refresh boundary, adding a frame of latency.
 	 * The flag is cleared once the frame is presented (see application_glue::render()).
 	 */
@@ -301,12 +291,8 @@ public:
 
 		auto ruis_context = utki::make_shared<ruis::context>(ruis::context::parameters{
 			.post_to_ui_thread_function =
-				[this, nw_id = ruis_native_window.get().get_id()](std::function<void()> proc) {
+				[this](std::function<void()> proc) {
 					this->ui_queue.push_back(std::move(proc));
-					// GUI modifications need rendering
-					if (auto* w = this->get_window(nw_id)) {
-						w->render_needed = true;
-					}
 				},
 			.updater = this->updater,
 			.renderer = utki::make_shared<ruis::render::renderer>(
@@ -388,7 +374,8 @@ public:
 	/**
 	 * @brief Render the windows of the application in the main loop.
 	 *
-	 * Only the windows that need rendering (see app_window::render_needed) are rendered.
+	 * Only the windows with a dirty GUI (see ruis::gui::is_dirty()) are rendered - the GUI
+	 * components mark the GUI dirty when they change something that affects the rendering.
 	 *
 	 * When the window's renderer supports frame completion detection (see
 	 * native_window::is_frame_completion_supported()), rendering is additionally paced
@@ -406,16 +393,18 @@ public:
 	{
 		for (const auto& w : this->windows) {
 			auto& win = w.second.get();
-			auto& nw = win.ruis_native_window.get();
+			auto& nat_win = win.ruis_native_window.get();
 
-			if (nw.is_render_pacing_enabled() && nw.is_frame_completion_supported() && nw.is_vsync_enabled()) {
-				if (!win.render_needed) {
+			if (nat_win.is_render_pacing_enabled() && nat_win.is_frame_completion_supported() &&
+				nat_win.is_vsync_enabled())
+			{
+				if (!win.gui.is_dirty()) {
 					continue;
 				}
 
 				// query the frame completion with the rendering context bound
 				win.gui.ctx().ren().ctx().apply([&]() {
-					if (nw.is_frame_done()) {
+					if (nat_win.is_frame_done()) {
 						// previous frame is presented, the pending render request can be served
 						win.frame_pending = false;
 					}
@@ -427,38 +416,30 @@ public:
 				}
 
 				// render the GUI content only, defer the presentation (the buffer swap)
-				// until the frame is done below, to sync the rendering with the refresh rate.
-				// Only request the deferred presentation if a frame is actually rendered,
-				// otherwise there is nothing to present.
-				if (win.gui.is_dirty()) {
-					win.render();
-					win.frame_pending = true;
-				}
-				win.render_needed = false;
+				// until the frame is done below, to sync the rendering with the refresh rate
+				win.render();
+				win.frame_pending = true;
 			} else {
 				// no frame completion detection (or no VSYNC), render and present (swap) now;
-				// the swap is skipped inside window::swap_frame_buffers() if nothing was rendered
-				if (win.render_needed) {
-					win.render();
-					win.swap_frame_buffers();
-					win.render_needed = false;
-				}
+				// the render and swap calls are no-ops if the GUI is not dirty
+				win.render();
+				win.swap_frame_buffers();
 			}
 		}
 
 		// present the frames that were rendered earlier and whose frame is done now
 		for (const auto& w : this->windows) {
 			auto& win = w.second.get();
-			auto& nw = win.ruis_native_window.get();
+			auto& nat_win = win.ruis_native_window.get();
 
-			if (!nw.is_render_pacing_enabled() || !nw.is_frame_completion_supported() || !nw.is_vsync_enabled() ||
-				!win.frame_pending)
+			if (!nat_win.is_render_pacing_enabled() || !nat_win.is_frame_completion_supported() ||
+				!nat_win.is_vsync_enabled() || !win.frame_pending)
 			{
 				continue;
 			}
 
 			win.gui.ctx().ren().ctx().apply([&]() {
-				if (nw.is_frame_done()) {
+				if (nat_win.is_frame_done()) {
 					// the previously submitted frame is done, present the new frame.
 					// The swap may still block on the vsync wait, it is done here
 					// only when the previous present is done, so the block is short.
@@ -484,10 +465,10 @@ public:
 
 		for (const auto& w : this->windows) {
 			auto& win = w.second.get();
-			auto& nw = win.ruis_native_window.get();
+			auto& nat_win = win.ruis_native_window.get();
 
-			if (!nw.is_render_pacing_enabled() || !nw.is_frame_completion_supported() || !nw.is_vsync_enabled() ||
-				!win.frame_pending)
+			if (!nat_win.is_render_pacing_enabled() || !nat_win.is_frame_completion_supported() ||
+				!nat_win.is_vsync_enabled() || !win.frame_pending)
 			{
 				continue;
 			}
@@ -496,7 +477,7 @@ public:
 			// period to complete. This is an approximation: the present may be queued
 			// a bit after the refresh boundary, in which case this wait will expire
 			// a bit early, that is fine, the loop will just check again.
-			const uint32_t refresh_period_ms = nw.get_refresh_period_ms();
+			const uint32_t refresh_period_ms = nat_win.get_refresh_period_ms();
 
 			if (refresh_period_ms == 0 || refresh_period_ms >= max_wait_ms) {
 				// unknown or very slow refresh rate, do not limit the wait
@@ -517,6 +498,8 @@ public:
 			auto& w = win.second.get();
 			if (w.new_win_dims.is_positive_or_zero()) {
 				w.gui.set_viewport(ruis::rect(0, w.new_win_dims));
+				// the resize changes the GUI layout, so the GUI needs rendering
+				w.gui.set_dirty();
 			}
 			w.new_win_dims = {-1, -1};
 		}
@@ -687,14 +670,6 @@ int main(int argc, const char** argv)
 
 		auto to_wait_ms = glue.updater.get().update();
 
-		if (glue.updater.get().has_updated()) {
-			// updateables (e.g. animations) may have modified the GUI, mark all windows for
-			// rendering, as it is not known which windows the updateables have modified
-			for (const auto& w : glue.get_windows()) {
-				w.second.get().render_needed = true;
-			}
-		}
-
 		glue.render();
 
 		if (auto paced_wait_ms = glue.get_wait_ms(); paced_wait_ms != 0) {
@@ -747,19 +722,17 @@ int main(int argc, const char** argv)
 					if (event.xexpose.count != 0) {
 						break;
 					}
-					// the exposed region needs rendering
-					w.render_needed = true;
+					// the exposed region needs rendering, mark the GUI dirty so that it is
+					// rendered and presented again on the next render() call
+					w.gui.set_dirty();
 					break;
 				case ConfigureNotify:
 					// squash all window resize events into one, for that store the new
 					// window dimensions and update the viewport later only once
 					w.new_win_dims.x() = ruis::real(event.xconfigure.width);
 					w.new_win_dims.y() = ruis::real(event.xconfigure.height);
-					// the resize changes the GUI layout, so rendering is needed
-					w.render_needed = true;
 					break;
 				case KeyPress:
-					w.render_needed = true;
 					{
 						// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
 						ruis::key key = key_code_map[std::uint8_t(event.xkey.keycode)];
@@ -781,7 +754,6 @@ int main(int argc, const char** argv)
 					}
 					break;
 				case KeyRelease:
-					w.render_needed = true;
 					{
 						// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
 						ruis::key key = key_code_map[std::uint8_t(event.xkey.keycode)];
@@ -822,7 +794,6 @@ int main(int argc, const char** argv)
 					}
 					break;
 				case ButtonPress:
-					w.render_needed = true;
 					w.gui.send_mouse_button(
 						ruis::button_action::press, //
 						ruis::vec2(event.xbutton.x, event.xbutton.y),
@@ -831,7 +802,6 @@ int main(int argc, const char** argv)
 					);
 					break;
 				case ButtonRelease:
-					w.render_needed = true;
 					w.gui.send_mouse_button(
 						ruis::button_action::release, //
 						ruis::vec2(event.xbutton.x, event.xbutton.y),
@@ -840,7 +810,6 @@ int main(int argc, const char** argv)
 					);
 					break;
 				case MotionNotify:
-					w.render_needed = true;
 					w.gui.send_mouse_move(
 						ruis::vec2(
 							event.xmotion.x, //
@@ -850,14 +819,12 @@ int main(int argc, const char** argv)
 					);
 					break;
 				case EnterNotify:
-					w.render_needed = true;
 					w.gui.send_mouse_hover(
 						true, //
 						0 // pointer_id
 					);
 					break;
 				case LeaveNotify:
-					w.render_needed = true;
 					w.gui.send_mouse_hover(
 						false, //
 						0 // pointer_id

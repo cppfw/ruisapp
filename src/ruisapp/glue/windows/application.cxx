@@ -165,16 +165,17 @@ void application_glue::render()
 {
 	for (const auto& w : this->windows) {
 		auto& win = w.second.get();
-		auto& nw = win.ruis_native_window.get();
+		auto& nat_win = win.ruis_native_window.get();
 
-		if (nw.is_render_pacing_enabled() && nw.is_frame_completion_supported() && nw.is_vsync_enabled()) {
-			if (!win.render_needed) {
+		if (nat_win.is_render_pacing_enabled() && nat_win.is_frame_completion_supported() && nat_win.is_vsync_enabled())
+		{
+			if (!win.gui.is_dirty()) {
 				continue;
 			}
 
 			// query the frame completion with the rendering context bound
 			win.gui.ctx().ren().ctx().apply([&]() {
-				if (nw.is_frame_done()) {
+				if (nat_win.is_frame_done()) {
 					// previous frame is presented, the pending render request can be served
 					win.frame_pending = false;
 				}
@@ -186,38 +187,30 @@ void application_glue::render()
 			}
 
 			// render the GUI content only, defer the presentation (the buffer swap)
-			// until the frame is done below, to sync the rendering with the refresh rate.
-			// Only request the deferred presentation if a frame is actually rendered,
-			// otherwise there is nothing to present.
-			if (win.gui.is_dirty()) {
-				win.render();
-				win.frame_pending = true;
-			}
-			win.render_needed = false;
+			// until the frame is done below, to sync the rendering with the refresh rate
+			win.render();
+			win.frame_pending = true;
 		} else {
 			// no frame completion detection (or no VSYNC), render and present (swap) now;
-			// the swap is skipped inside window::swap_frame_buffers() if nothing was rendered
-			if (win.render_needed) {
-				win.render();
-				win.swap_frame_buffers();
-				win.render_needed = false;
-			}
+			// the render and swap calls are no-ops if the GUI is not dirty
+			win.render();
+			win.swap_frame_buffers();
 		}
 	}
 
 	// present the frames that were rendered earlier and whose frame is done now
 	for (const auto& w : this->windows) {
 		auto& win = w.second.get();
-		auto& nw = win.ruis_native_window.get();
+		auto& nat_win = win.ruis_native_window.get();
 
-		if (!nw.is_render_pacing_enabled() || !nw.is_frame_completion_supported() || !nw.is_vsync_enabled() ||
-			!win.frame_pending)
+		if (!nat_win.is_render_pacing_enabled() || !nat_win.is_frame_completion_supported() ||
+			!nat_win.is_vsync_enabled() || !win.frame_pending)
 		{
 			continue;
 		}
 
 		win.gui.ctx().ren().ctx().apply([&]() {
-			if (nw.is_frame_done()) {
+			if (nat_win.is_frame_done()) {
 				// the previously submitted frame is done, present the new frame.
 				// The swap may still block on the vsync wait, it is done here
 				// only when the previous present is done, so the block is short.
@@ -236,10 +229,10 @@ uint32_t application_glue::get_wait_ms()
 
 	for (const auto& w : this->windows) {
 		auto& win = w.second.get();
-		auto& nw = win.ruis_native_window.get();
+		auto& nat_win = win.ruis_native_window.get();
 
-		if (!nw.is_render_pacing_enabled() || !nw.is_frame_completion_supported() || !nw.is_vsync_enabled() ||
-			!win.frame_pending)
+		if (!nat_win.is_render_pacing_enabled() || !nat_win.is_frame_completion_supported() ||
+			!nat_win.is_vsync_enabled() || !win.frame_pending)
 		{
 			continue;
 		}
@@ -248,7 +241,7 @@ uint32_t application_glue::get_wait_ms()
 		// period to complete. This is an approximation: the present may be queued
 		// a bit after the refresh boundary, in which case this wait will expire
 		// a bit early, that is fine, the loop will just check again.
-		const uint32_t refresh_period_ms = nw.get_refresh_period_ms();
+		const uint32_t refresh_period_ms = nat_win.get_refresh_period_ms();
 
 		if (refresh_period_ms == 0 || refresh_period_ms >= max_wait_ms) {
 			// unknown or very slow refresh rate, do not limit the wait
@@ -313,11 +306,7 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 
 	auto ruis_context = utki::make_shared<ruis::context>(ruis::context::parameters{
 		.post_to_ui_thread_function =
-			[this, nw_id = ruis_native_window.get().get_id()](std::function<void()> a) {
-				// GUI modifications need rendering
-				if (auto* w = this->get_window(nw_id)) {
-					w->render_needed = true;
-				}
+			[this](std::function<void()> a) {
 				this->post_to_ui_thread(std::move(a));
 			},
 		.updater = this->updater,
