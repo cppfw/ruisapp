@@ -299,8 +299,6 @@ public:
 	// concrete factory type, #ifdef by renderer
 #ifdef RUISAPP_RENDER_VULKAN
 	const utki::shared_ref<const ruis::render::vulkan::factory> render_factory;
-#elif defined(RUISAPP_RENDER_OPENGL)
-	const utki::shared_ref<const ruis::render::opengl::factory> render_factory;
 #elif defined(RUISAPP_RENDER_OPENGLES)
 	const utki::shared_ref<const ruis::render::opengles::factory> render_factory;
 #endif
@@ -368,8 +366,6 @@ public:
 			utki::make_shared<ruis::render::vulkan::factory>(
 				utki::make_shared<ruis::render::vulkan::surface>(this->device.get(), VK_NULL_HANDLE)
 			)
-#elif defined(RUISAPP_RENDER_OPENGL)
-			utki::make_shared<ruis::render::opengl::factory>(this->shared_gl_context_native_window)
 #elif defined(RUISAPP_RENDER_OPENGLES)
 			utki::make_shared<ruis::render::opengles::factory>(this->shared_gl_context_native_window)
 #else
