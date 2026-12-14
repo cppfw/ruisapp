@@ -418,6 +418,13 @@ public:
 			this->display.get().xorg_display.display, //
 			this->window.window
 		);
+		// When the X11 Present extension is not available, fall back to glFinish() to limit
+		// the frame rate by the vertical sync: glXSwapBuffers() only queues the present
+		// (render -> wait for vblank -> present) and returns immediately, so without
+		// glFinish() the CPU keeps running while the present is still in flight.
+		if (!this->display.get().present_supported && this->is_vsync_enabled()) {
+			glFinish();
+		}
 	}
 
 	void set_vsync_enabled_internal(bool enable) override

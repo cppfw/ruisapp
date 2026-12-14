@@ -385,15 +385,15 @@ public:
 	 */
 	void render()
 	{
-		for (const auto& w : this->windows) {
-			auto& win = w.second.get();
+		if (this->display.get().present_supported) {
+			// The X11 Present extension is available: the presentation of the rendered
+			// frames is non-blocking and the X server emits a PresentCompleteNotify event
+			// when a frame is presented on the screen. Render and submit the frame only
+			// when the previous frame has been presented, so that the main loop can keep
+			// running (updating the GUI) while the frame is being presented.
+			for (const auto& w : this->windows) {
+				auto& win = w.second.get();
 
-			if (this->display.get().present_supported) {
-				// The X11 Present extension is available: the presentation of the rendered
-				// frames is non-blocking and the X server emits a PresentCompleteNotify event
-				// when a frame is presented on the screen. Render and submit the frame only
-				// when the previous frame has been presented, so that the main loop can keep
-				// running (updating the GUI) while the frame is being presented.
 				if (!win.gui.is_dirty()) {
 					continue;
 				}
@@ -410,13 +410,19 @@ public:
 				// (see the event handling in the main loop).
 				win.swap_frame_buffers();
 				win.present_frame_pending = true;
-				continue;
+			}
+		} else {
+			// The Present extension is not available: render all the windows first and then
+			// present (swap) them all, so that the swaps of all the windows happen together
+			// instead of interleaving the render and the swap for each window. The render and
+			// the swap calls are no-ops if the GUI is not dirty.
+			for (const auto& w : this->windows) {
+				w.second.get().render();
 			}
 
-			// The Present extension is not available, render and present (swap) the frame now;
-			// the render and swap calls are no-ops if the GUI is not dirty
-			win.render();
-			win.swap_frame_buffers();
+			for (const auto& w : this->windows) {
+				w.second.get().swap_frame_buffers();
+			}
 		}
 	}
 
@@ -643,6 +649,10 @@ int main(int argc, const char** argv)
 					// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast, "the XEvent structure overlaps with the XGenericEventCookie structure")
 					auto* cookie = reinterpret_cast<XGenericEventCookie*>(&event);
 					if (XGetEventData(glue.display.get().xorg_display.display, cookie)) {
+						// free the event data unconditionally once it has been retrieved
+						utki::scope_exit free_cookie_data_scope_exit([&]() {
+							XFreeEventData(glue.display.get().xorg_display.display, cookie);
+						});
 						if (cookie->evtype == PresentCompleteNotify) {
 							// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast, "the cookie data is laid out as the Present event structure")
 							auto* complete_notify = reinterpret_cast<const XPresentCompleteNotifyEvent*>(cookie->data);
@@ -650,7 +660,6 @@ int main(int argc, const char** argv)
 								complete_win->present_frame_pending = false;
 							}
 						}
-						XFreeEventData(glue.display.get().xorg_display.display, cookie);
 					}
 				}
 				continue;
