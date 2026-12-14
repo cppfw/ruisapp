@@ -21,8 +21,6 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #include "application.hxx"
 
-#include <algorithm>
-
 #include <Shlobj.h> // needed for SHGetFolderPathA()
 #include <utki/debug.hpp>
 
@@ -163,97 +161,10 @@ application_glue::application_glue(const utki::version_duplet& gl_version) :
 
 void application_glue::render()
 {
-	for (const auto& w : this->windows) {
-		auto& win = w.second.get();
-		auto& nat_win = win.ruis_native_window.get();
-
-		if (nat_win.is_render_pacing_enabled() && nat_win.is_frame_completion_supported() && nat_win.is_vsync_enabled())
-		{
-			if (!win.gui.is_dirty()) {
-				continue;
-			}
-
-			// query the frame completion with the rendering context bound
-			win.gui.ctx().ren().ctx().apply([&]() {
-				if (nat_win.is_frame_done()) {
-					// previous frame is presented, the pending render request can be served
-					win.frame_pending = false;
-				}
-			});
-
-			if (win.frame_pending) {
-				// skip rendering, the frame requested is not done yet
-				continue;
-			}
-
-			// render the GUI content only, defer the presentation (the buffer swap)
-			// until the frame is done below, to sync the rendering with the refresh rate
-			win.render();
-			win.frame_pending = true;
-		} else {
-			// no frame completion detection (or no VSYNC), render and present (swap) now;
-			// the render and swap calls are no-ops if the GUI is not dirty
-			win.render();
-			win.swap_frame_buffers();
-		}
+	for (auto& w : this->windows) {
+		w.second.get().render();
+		w.second.get().swap_frame_buffers();
 	}
-
-	// present the frames that were rendered earlier and whose frame is done now
-	for (const auto& w : this->windows) {
-		auto& win = w.second.get();
-		auto& nat_win = win.ruis_native_window.get();
-
-		if (!nat_win.is_render_pacing_enabled() || !nat_win.is_frame_completion_supported() ||
-			!nat_win.is_vsync_enabled() || !win.frame_pending)
-		{
-			continue;
-		}
-
-		win.gui.ctx().ren().ctx().apply([&]() {
-			if (nat_win.is_frame_done()) {
-				// the previously submitted frame is done, present the new frame.
-				// The swap may still block on the vsync wait, it is done here
-				// only when the previous present is done, so the block is short.
-				win.swap_frame_buffers();
-				win.frame_pending = false;
-			}
-		});
-	}
-}
-
-uint32_t application_glue::get_wait_ms()
-{
-	constexpr uint32_t max_wait_ms = 100;
-
-	uint32_t to_wait_ms = 0;
-
-	for (const auto& w : this->windows) {
-		auto& win = w.second.get();
-		auto& nat_win = win.ruis_native_window.get();
-
-		if (!nat_win.is_render_pacing_enabled() || !nat_win.is_frame_completion_supported() ||
-			!nat_win.is_vsync_enabled() || !win.frame_pending)
-		{
-			continue;
-		}
-
-		// A present submitted right after a vertical blank takes about one refresh
-		// period to complete. This is an approximation: the present may be queued
-		// a bit after the refresh boundary, in which case this wait will expire
-		// a bit early, that is fine, the loop will just check again.
-		const uint32_t refresh_period_ms = nat_win.get_refresh_period_ms();
-
-		if (refresh_period_ms == 0 || refresh_period_ms >= max_wait_ms) {
-			// unknown or very slow refresh rate, do not limit the wait
-			return 0;
-		}
-
-		if (to_wait_ms == 0 || refresh_period_ms < to_wait_ms) {
-			to_wait_ms = refresh_period_ms;
-		}
-	}
-
-	return std::min(to_wait_ms, max_wait_ms);
 }
 
 void application_glue::post_to_ui_thread(std::function<void()> procedure)
