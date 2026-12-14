@@ -115,18 +115,6 @@ public:
 	ruis::vec2 new_win_dims{-1, -1};
 
 	/**
-	 * @brief True while a frame rendered due to a dirty GUI has not been presented yet.
-	 *
-	 * When frame completion detection is available (see
-	 * native_window::is_frame_completion_supported()), the main loop skips rendering
-	 * the window until the presentation of the frame rendered for the dirty GUI is
-	 * done, otherwise the newly rendered frame would be queued behind the pending
-	 * one and latched to a later refresh boundary, adding a frame of latency.
-	 * The flag is cleared once the frame is presented (see application_glue::render()).
-	 */
-	bool frame_pending = false;
-
-	/**
 	 * @brief True while a frame rendered due to a dirty GUI has been submitted for
 	 * presentation through the X11 Present extension, but the PresentCompleteNotify
 	 * event for it has not been received yet.
@@ -389,23 +377,16 @@ public:
 	 * Only the windows with a dirty GUI (see ruis::gui::is_dirty()) are rendered - the GUI
 	 * components mark the GUI dirty when they change something that affects the rendering.
 	 *
-	 * When the window's renderer supports frame completion detection (see
-	 * native_window::is_frame_completion_supported()), rendering is additionally paced
-	 * with the display refresh rate:
-	 * - if a frame of the window has been rendered but its presentation is not done yet
-	 *   (see app_window::frame_pending), rendering is skipped for the window to avoid
-	 *   queuing the new frame behind the pending present;
-	 * - the frame buffers are swapped only when the previous frame is done, otherwise
-	 *   the render call would block on the vsync wait inside the swap;
-	 * - if the previous present of a window is not done at the end of the loop cycle,
-	 *   the wait below is limited to the expected refresh period, so that the loop
-	 *   resumes close to the refresh boundary to present the next frame.
+	 * When the X11 Present extension is available, the frame presentation is non-blocking:
+	 * the frame is submitted for presentation and the X server emits a PresentCompleteNotify
+	 * event when it is presented on the screen, so the main loop can keep running (updating
+	 * the GUI) while the frame is being presented. Otherwise the frame is rendered and
+	 * presented (swapped) immediately.
 	 */
 	void render()
 	{
 		for (const auto& w : this->windows) {
 			auto& win = w.second.get();
-			auto& nat_win = win.ruis_native_window.get();
 
 			if (this->display.get().present_supported) {
 				// The X11 Present extension is available: the presentation of the rendered
@@ -423,106 +404,20 @@ public:
 				}
 
 				win.render();
+				// The swap does not block: with the Present extension the rendered frame is
+				// submitted for presentation and the X server presents it on the screen
+				// asynchronously, emitting the PresentCompleteNotify event when it is done
+				// (see the event handling in the main loop).
 				win.swap_frame_buffers();
 				win.present_frame_pending = true;
 				continue;
 			}
 
-			if (nat_win.is_render_pacing_enabled() && nat_win.is_frame_completion_supported() &&
-				nat_win.is_vsync_enabled())
-			{
-				if (!win.gui.is_dirty()) {
-					continue;
-				}
-
-				// query the frame completion with the rendering context bound
-				win.gui.ctx().ren().ctx().apply([&]() {
-					if (nat_win.is_frame_done()) {
-						// previous frame is presented, the pending render request can be served
-						win.frame_pending = false;
-					}
-				});
-
-				if (win.frame_pending) {
-					// skip rendering, the frame requested is not done yet
-					continue;
-				}
-
-				// render the GUI content only, defer the presentation (the buffer swap)
-				// until the frame is done below, to sync the rendering with the refresh rate
-				win.render();
-				win.frame_pending = true;
-			} else {
-				// no frame completion detection (or no VSYNC), render and present (swap) now;
-				// the render and swap calls are no-ops if the GUI is not dirty
-				win.render();
-				win.swap_frame_buffers();
-			}
+			// The Present extension is not available, render and present (swap) the frame now;
+			// the render and swap calls are no-ops if the GUI is not dirty
+			win.render();
+			win.swap_frame_buffers();
 		}
-
-		// present the frames that were rendered earlier and whose frame is done now
-		for (const auto& w : this->windows) {
-			auto& win = w.second.get();
-			auto& nat_win = win.ruis_native_window.get();
-
-			if (!nat_win.is_render_pacing_enabled() || !nat_win.is_frame_completion_supported() ||
-				!nat_win.is_vsync_enabled() || !win.frame_pending)
-			{
-				continue;
-			}
-
-			win.gui.ctx().ren().ctx().apply([&]() {
-				if (nat_win.is_frame_done()) {
-					// the previously submitted frame is done, present the new frame.
-					// The swap may still block on the vsync wait, it is done here
-					// only when the previous present is done, so the block is short.
-					win.swap_frame_buffers();
-					win.frame_pending = false;
-				}
-			});
-		}
-	}
-
-	/**
-	 * @brief Time to wait until the next expected refresh of the display the window is on.
-	 *
-	 * Only windows with the render pacing enabled are taken into account.
-	 *
-	 * @return time in milliseconds, 0 means no wait limit is needed.
-	 */
-	uint32_t get_wait_ms()
-	{
-		constexpr uint32_t max_wait_ms = 100;
-
-		uint32_t to_wait_ms = 0;
-
-		for (const auto& w : this->windows) {
-			auto& win = w.second.get();
-			auto& nat_win = win.ruis_native_window.get();
-
-			if (!nat_win.is_render_pacing_enabled() || !nat_win.is_frame_completion_supported() ||
-				!nat_win.is_vsync_enabled() || !win.frame_pending)
-			{
-				continue;
-			}
-
-			// A present submitted right after a vertical blank takes about one refresh
-			// period to complete. This is an approximation: the present may be queued
-			// a bit after the refresh boundary, in which case this wait will expire
-			// a bit early, that is fine, the loop will just check again.
-			const uint32_t refresh_period_ms = nat_win.get_refresh_period_ms();
-
-			if (refresh_period_ms == 0 || refresh_period_ms >= max_wait_ms) {
-				// unknown or very slow refresh rate, do not limit the wait
-				return 0;
-			}
-
-			if (to_wait_ms == 0 || refresh_period_ms < to_wait_ms) {
-				to_wait_ms = refresh_period_ms;
-			}
-		}
-
-		return std::min(to_wait_ms, max_wait_ms);
 	}
 
 	void apply_new_win_dims()
@@ -704,12 +599,6 @@ int main(int argc, const char** argv)
 		auto to_wait_ms = glue.updater.get().update();
 
 		glue.render();
-
-		if (auto paced_wait_ms = glue.get_wait_ms(); paced_wait_ms != 0) {
-			// limit the wait to the expected refresh period, so that the loop
-			// resumes close to the vertical blank boundary to present the next frame
-			to_wait_ms = std::min(to_wait_ms, paced_wait_ms);
-		}
 
 		wait_set.wait(to_wait_ms);
 
