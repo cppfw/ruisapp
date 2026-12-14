@@ -45,6 +45,11 @@ public:
 	// asynchronously by the X server and it emits a PresentCompleteNotify event when the
 	// frame is presented on the screen, which is used to pace the rendering.
 	bool present_supported = false;
+	// The X11 extension major request opcode of the Presentation extension, returned
+	// by XPresentQueryExtension(). X11 delivers the extension's cookie events (such as
+	// PresentCompleteNotify) as GenericEvents, and the event's xgeneric.extension field
+	// carries this opcode, so it is used in the event loop to recognize the events of
+	// the Presentation extension before retrieving their data via XGetEventData().
 	int present_opcode = 0;
 
 	struct xorg_input_method_wrapper {
