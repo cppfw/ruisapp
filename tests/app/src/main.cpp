@@ -116,6 +116,10 @@ public:
 				}
 				return true;
 			};
+
+			// start the cube animation automatically, so the widget continuously
+			// marks itself as dirty and the rendering can be observed
+			cube.context.get().updater.get().start(utki::make_shared_from(cube), 0);
 		}
 
 		// scroll_area
