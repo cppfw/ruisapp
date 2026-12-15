@@ -163,15 +163,17 @@ application_glue::application_glue(const utki::version_duplet& gl_version) :
 
 void application_glue::render()
 {
-	// render all the windows that are dirty first, ... (render() is a no-op if the GUI is not dirty)
+	// Render all the windows first and then swap their buffers (instead of interleaving the
+	// render and the swap for each window), so that the swaps of all the windows happen
+	// together. window::render() copies the GUI's dirty flag to the window before
+	// gui::render() clears the widgets' dirty flags, and window::swap_frame_buffers()
+	// consumes the copy, so both the render and the swap are no-ops if the GUI was not
+	// dirty. The swap of the vsync-enabled windows waits for the vertical blank inside
+	// the call, which paces the rendering with the display refresh rate.
 	for (auto& w : this->windows) {
 		w.second.get().render();
 	}
 
-	// ... and swap the buffers of all the windows that have been rendered after that
-	// (swap_frame_buffers() is a no-op if render() did not render anything).
-	// The swap of the vsync-enabled windows waits for the vertical blank inside the
-	// call, which paces the rendering with the display refresh rate.
 	for (auto& w : this->windows) {
 		w.second.get().swap_frame_buffers();
 	}

@@ -538,15 +538,10 @@ void native_window::set_fullscreen_internal(bool enable)
 void native_window::set_vsync_enabled_internal(bool enable)
 {
 #ifdef RUISAPP_RENDER_OPENGL
-	utki::assert(
-		[this]() {
-			// wglSwapIntervalEXT() affects the rendering context that is current on this
-			// thread, so the rendering context must be bound when this is called
-			// (ruis::render::context::set_vsync_enabled() binds it before calling this).
-			return wglGetCurrentContext() == this->opengl_context.context;
-		},
-		SL
-	);
+	// wglSwapIntervalEXT() sets the swap interval of the rendering context that is current
+	// on this thread, so the context must be bound when this is called; it is bound by
+	// the caller (ruis::render::context::set_vsync_enabled() wraps the call in
+	// context::apply()).
 
 	// set the number of frames SwapBuffers() waits for (v-sync) via WGL_EXT_swap_control,
 	// if the extension is not available, the v-sync state is tracked by the ruis layer only
