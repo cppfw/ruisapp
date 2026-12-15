@@ -418,7 +418,11 @@ public:
 			this->display.get().xorg_display.display, //
 			this->window.window
 		);
-		if (this->is_vsync_enabled()) {
+		// when the X11 Present extension is not available, the present is the plain blocking
+		// one and glFinish() is used to limit the frame rate by the vertical sync; with the
+		// Present extension the present is non-blocking and paced by the frame-completion
+		// events, so glFinish() is not needed
+		if (!this->display.get().present_supported && this->is_vsync_enabled()) {
 			// With glFinish() call here it works better when VSYNC is enabled.
 			// This is noticeable when an app renders a mouse cursor itself,
 			// the cursor moves with less latency.

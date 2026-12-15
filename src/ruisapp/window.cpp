@@ -29,18 +29,31 @@ window::window(utki::shared_ref<ruis::context> ruis_context) :
 
 void window::render()
 {
+	// Render only if needed: when the GUI tree has changed (the GUI's dirty flag is set).
+	// A pending re-layout implies the dirty flag as well. Otherwise the framebuffer is left
+	// untouched and keeps the previously rendered frame, so it must not be cleared.
+	this->dirty = this->gui.is_dirty();
+
+	if (!this->dirty) {
+		return;
+	}
+
 	this->gui.context.get().ren().ctx().apply([this]() {
-		// TODO: render only if needed?
-		this->gui.context.get().ren().ctx().clear_framebuffer_color();
-
-		// no clear of depth and stencil buffers, it will be done by individual widgets if needed
-
-		this->gui.render(this->gui.context.get().ren().ctx().initial_matrix);
+		// gui::render() clears the color buffer before rendering; depth and stencil
+		// buffers are not cleared, individual widgets clear them if needed.
+		this->gui.render();
 	});
 }
 
 void window::swap_frame_buffers()
 {
+	if (!this->dirty) {
+		// render() did not render anything, so there is nothing to present
+		return;
+	}
+
+	this->dirty = false;
+
 	auto& ctx = this->gui.context.get().ren().ctx();
 
 	// apply() binds the window's rendering context, as some graphics APIs

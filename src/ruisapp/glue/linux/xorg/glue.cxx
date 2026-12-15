@@ -113,6 +113,18 @@ public:
 	}
 
 	ruis::vec2 new_win_dims{-1, -1};
+
+	/**
+	 * @brief True while a frame rendered due to a dirty GUI has been submitted for
+	 * presentation through the X11 Present extension, but the PresentCompleteNotify
+	 * event for it has not been received yet.
+	 *
+	 * The Present extension makes the frame presentation non-blocking, so the main loop
+	 * can keep running (updating the GUI) while the frame is being presented. This flag
+	 * is used to avoid submitting a new frame before the previous one is presented.
+	 * It is cleared when the PresentCompleteNotify event is received (see the main loop).
+	 */
+	bool present_frame_pending = false;
 };
 } // namespace
 
@@ -359,11 +371,58 @@ public:
 		return &i->second.get();
 	}
 
+	/**
+	 * @brief Render the windows of the application in the main loop.
+	 *
+	 * Only the windows with a dirty GUI (see ruis::gui::is_dirty()) are rendered - the GUI
+	 * components mark the GUI dirty when they change something that affects the rendering.
+	 *
+	 * When the X11 Present extension is available, the frame presentation is non-blocking:
+	 * the frame is submitted for presentation and the X server emits a PresentCompleteNotify
+	 * event when it is presented on the screen, so the main loop can keep running (updating
+	 * the GUI) while the frame is being presented. Otherwise the frame is rendered and
+	 * presented (swapped) immediately.
+	 */
 	void render()
 	{
-		for (const auto& w : this->windows) {
-			w.second.get().render();
-			w.second.get().swap_frame_buffers();
+		if (this->display.get().present_supported) {
+			// The X11 Present extension is available: the presentation of the rendered
+			// frames is non-blocking and the X server emits a PresentCompleteNotify event
+			// when a frame is presented on the screen. Render and submit the frame only
+			// when the previous frame has been presented, so that the main loop can keep
+			// running (updating the GUI) while the frame is being presented.
+			for (const auto& w : this->windows) {
+				auto& win = w.second.get();
+
+				if (!win.gui.is_dirty()) {
+					continue;
+				}
+
+				if (win.present_frame_pending) {
+					// the previous frame is not presented yet, skip rendering
+					continue;
+				}
+
+				win.render();
+				// The swap does not block: with the Present extension the rendered frame is
+				// submitted for presentation and the X server presents it on the screen
+				// asynchronously, emitting the PresentCompleteNotify event when it is done
+				// (see the event handling in the main loop).
+				win.swap_frame_buffers();
+				win.present_frame_pending = true;
+			}
+		} else {
+			// The Present extension is not available: render all the windows first and then
+			// present (swap) them all, so that the swaps of all the windows happen together
+			// instead of interleaving the render and the swap for each window. The render and
+			// the swap calls are no-ops if the GUI is not dirty.
+			for (const auto& w : this->windows) {
+				w.second.get().render();
+			}
+
+			for (const auto& w : this->windows) {
+				w.second.get().swap_frame_buffers();
+			}
 		}
 	}
 
@@ -373,6 +432,8 @@ public:
 			auto& w = win.second.get();
 			if (w.new_win_dims.is_positive_or_zero()) {
 				w.gui.set_viewport(ruis::rect(0, w.new_win_dims));
+				// the resize changes the GUI layout, so the GUI needs rendering
+				w.gui.set_dirty();
 			}
 			w.new_win_dims = {-1, -1};
 		}
@@ -542,7 +603,9 @@ int main(int argc, const char** argv)
 		app->on_loop();
 
 		auto to_wait_ms = glue.updater.get().update();
+
 		glue.render();
+
 		wait_set.wait(to_wait_ms);
 
 		auto triggered_events = wait_set.get_triggered();
@@ -574,6 +637,34 @@ int main(int argc, const char** argv)
 				&event
 			);
 
+			if (event.type == GenericEvent) {
+				// The Present extension events are delivered as generic events. For generic
+				// events the event.xany.window field overlaps with the extension opcode, so
+				// the window can not be looked up via get_window(event.xany.window), it must
+				// be taken from the Present event itself.
+				// Present events are XGE cookie events: their data is not part of the XEvent
+				// structure, it must be retrieved via XGetEventData() and released via
+				// XFreeEventData().
+				if (event.xgeneric.extension == glue.display.get().present_opcode) {
+					// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast, "the XEvent structure overlaps with the XGenericEventCookie structure")
+					auto* cookie = reinterpret_cast<XGenericEventCookie*>(&event);
+					if (XGetEventData(glue.display.get().xorg_display.display, cookie)) {
+						// free the event data unconditionally once it has been retrieved
+						utki::scope_exit free_cookie_data_scope_exit([&]() {
+							XFreeEventData(glue.display.get().xorg_display.display, cookie);
+						});
+						if (cookie->evtype == PresentCompleteNotify) {
+							// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast, "the cookie data is laid out as the Present event structure")
+							auto* complete_notify = reinterpret_cast<const XPresentCompleteNotifyEvent*>(cookie->data);
+							if (auto* complete_win = glue.get_window(complete_notify->window)) {
+								complete_win->present_frame_pending = false;
+							}
+						}
+					}
+				}
+				continue;
+			}
+
 			// get the window the event is sent to
 			auto window = glue.get_window(event.xany.window);
 			if (!window) {
@@ -587,16 +678,15 @@ int main(int argc, const char** argv)
 					if (event.xexpose.count != 0) {
 						break;
 					}
-					// TODO: instead of rendering, set render needed for this window, when render only if needed is implemented
-					w.render();
-					w.swap_frame_buffers();
+					// the exposed region needs rendering, mark the GUI dirty so that it is
+					// rendered and presented again on the next render() call
+					w.gui.set_dirty();
 					break;
 				case ConfigureNotify:
 					// squash all window resize events into one, for that store the new
 					// window dimensions and update the viewport later only once
 					w.new_win_dims.x() = ruis::real(event.xconfigure.width);
 					w.new_win_dims.y() = ruis::real(event.xconfigure.height);
-					break;
 					break;
 				case KeyPress:
 					{

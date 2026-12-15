@@ -129,6 +129,9 @@ if(LINUX)
         set(backend_deps PkgConfig::gtk4)
         if(backend STREQUAL "xorg")
             list(APPEND backend_deps PkgConfig::x11)
+            # X11 Presentation extension: non-blocking frame presentation and frame
+            # completion events (PresentCompleteNotify) used to pace rendering.
+            list(APPEND backend_deps PkgConfig::xpresent)
         elseif(backend STREQUAL "wayland")
             list(APPEND backend_deps
                 PkgConfig::wayland-client

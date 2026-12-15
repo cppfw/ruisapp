@@ -23,8 +23,9 @@ public:
 		all_parameters params
 	);
 
-	unsigned fps = 0;
-	uint32_t fpsSecCounter = 0;
+	mutable unsigned fps = 0;
+	unsigned ups = 0;
+	uint32_t sec_counter = 0;
 
 	void update(uint32_t dt) override;
 
