@@ -331,8 +331,17 @@ void application_glue::destroy_window(app_window& w)
 
 void application_glue::render()
 {
+	// Render all the windows first and then swap their buffers (instead of interleaving the
+	// render and the swap for each window), so that the rendering of all the windows of one
+	// frame is submitted before any of them is presented. window::render() copies the GUI's
+	// dirty flag to the window before gui::render() clears the widgets' dirty flags, and
+	// window::swap_frame_buffers() consumes the copy, so both the render and the swap are
+	// no-ops if the GUI was not dirty.
 	for (auto& w : this->windows) {
 		w.get().render();
+	}
+
+	for (auto& w : this->windows) {
 		w.get().swap_frame_buffers();
 	}
 }
