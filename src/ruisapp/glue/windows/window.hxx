@@ -175,5 +175,7 @@ public:
 	}
 
 	void set_fullscreen_internal(bool enable) override;
+
+	void set_vsync_enabled_internal(bool enable) override;
 };
 } // namespace

@@ -383,10 +383,11 @@ LRESULT CALLBACK window_procedure(
 			}
 			return 0;
 		case WM_PAINT:
-			// we will redraw anyway on every cycle
-
-			// Tell Windows that we have redrawn contents
-			// and WM_PAINT message should go away from message queue.
+			// The window contents may have been invalidated (e.g. after the window was
+			// uncovered or moved), so mark the GUI dirty - the main loop will render and
+			// present the new frame. Here we also tell Windows that the update region is
+			// processed, so that WM_PAINT does not repeat.
+			win.gui.set_dirty();
 			ValidateRect(
 				hwnd, //
 				NULL
@@ -583,6 +584,10 @@ display_wrapper::wgl_procedures_wrapper::wgl_procedures_wrapper()
 	if (!this->wgl_create_context_attribs_arb) {
 		throw std::runtime_error("could not get wglCreateContextAttribsARB()");
 	}
+
+	// WGL_EXT_swap_control is optional, so no error is thrown if it is not available
+	// (in that case the vsync state is only tracked by the ruis layer, see native_window::set_vsync_enabled_internal()).
+	this->wgl_swap_interval_ext = PFNWGLSWAPINTERVALEXTPROC(wglGetProcAddress("wglSwapIntervalEXT"));
 }
 #endif
 

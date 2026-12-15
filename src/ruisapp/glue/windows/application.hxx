@@ -158,6 +158,17 @@ public:
 
 	app_window* get_window(native_window::window_id_type id);
 
+	/**
+	 * @brief Render the windows of the application in the main loop.
+	 *
+	 * Only the windows with a dirty GUI (see ruis::gui::is_dirty()) are rendered - the GUI
+	 * components mark the GUI dirty when they change something that affects the rendering.
+	 *
+	 * All the dirty windows are rendered first and the buffers are swapped afterwards,
+	 * so that the rendering of all the windows of one frame is submitted before any of
+	 * the swaps waits for the vertical blank inside the vsync-enabled swap, which paces
+	 * the rendering with the display refresh rate.
+	 */
 	void render();
 
 	// posts a procedure to be executed on the UI thread's message queue

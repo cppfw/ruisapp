@@ -1,5 +1,7 @@
 #include "cube_widget.hpp"
 
+#include <string>
+
 cube_widget::cube_widget(
 	const utki::shared_ref<ruis::context>& context,
 	all_parameters params
@@ -8,7 +10,8 @@ cube_widget::cube_widget(
 		context, //
 		std::move(params.layout_params),
 		std::move(params.widget)
-	)
+	),
+	fps_label(params.fps_label)
 {
 	// NOLINTNEXTLINE(cppcoreguidelines-avoid-magic-numbers)
 	std::array<ruis::vec3, 36> cube_pos = {
@@ -69,7 +72,9 @@ void cube_widget::update(uint32_t dt)
 	++this->ups;
 	this->sec_counter += dt;
 	if (this->sec_counter >= std::milli::den) {
-		std::cout << "fps = " << std::dec << this->fps << " ups = " << this->ups << std::endl;
+		if (auto label = this->fps_label.lock()) {
+			label->set_string("fps = " + std::to_string(this->fps) + "  ups = " + std::to_string(this->ups));
+		}
 		this->fps = 0;
 		this->ups = 0;
 		this->sec_counter = 0;
