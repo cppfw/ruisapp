@@ -21,7 +21,6 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #pragma once
 
-#include <cstdint>
 #include <string>
 
 #include <ruis/render/native_window.hpp>
@@ -105,11 +104,6 @@ class native_window : public ruis::render::native_window
 
 	r4::rectangle<int> before_fullscreen_window_rect{0, 0, 0, 0};
 
-	// Cached refresh period (in milliseconds) of the monitor the window is currently on;
-	// recomputed when the window is moved to another monitor. 0 means the refresh rate is unknown.
-	HMONITOR cached_refresh_period_monitor = nullptr;
-	uint32_t cached_refresh_period_ms = 0;
-
 public:
 	using window_id_type = HWND;
 
@@ -183,22 +177,5 @@ public:
 	void set_fullscreen_internal(bool enable) override;
 
 	void set_vsync_enabled_internal(bool enable) override;
-
-	/**
-	 * @brief Get the refresh period of the monitor the window is currently on, in milliseconds.
-	 *
-	 * Returns 0 if the refresh rate is unknown. Used by the glue layer to pace the main
-	 * loop with the display refresh rate (see application_glue::get_wait_ms()).
-	 */
-	uint32_t get_refresh_period_ms();
-
-	/**
-	 * @brief Check whether the render pacing is enabled for this window.
-	 *
-	 * Returns false for the renderers that pace themselves inside the render context
-	 * (e.g. the OpenGL ES renderers over EGL), in which case the swap waits for the
-	 * vertical blank inside the render context as it used to.
-	 */
-	bool is_render_pacing_enabled() const;
 };
 } // namespace

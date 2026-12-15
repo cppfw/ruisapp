@@ -535,18 +535,6 @@ void native_window::set_fullscreen_internal(bool enable)
 	}
 }
 
-bool native_window::is_render_pacing_enabled() const
-{
-#ifdef RUISAPP_RENDER_OPENGL
-	return true;
-#else
-	// renderers other than OpenGL (Vulkan, DirectX 12, OpenGL ES) either handle the
-	// presentation inside the render context (so the glue layer can not defer it) or
-	// can not detect the frame completion, so they keep the blocking behaviour
-	return false;
-#endif
-}
-
 void native_window::set_vsync_enabled_internal(bool enable)
 {
 #ifdef RUISAPP_RENDER_OPENGL
@@ -568,47 +556,4 @@ void native_window::set_vsync_enabled_internal(bool enable)
 #else
 	static_cast<void>(enable);
 #endif
-}
-
-uint32_t native_window::get_refresh_period_ms()
-{
-	const HMONITOR monitor = MonitorFromWindow(this->window.handle, MONITOR_DEFAULTTONEAREST);
-	if (monitor == nullptr) {
-		return 0;
-	}
-
-	if (monitor == this->cached_refresh_period_monitor) {
-		// the window is still on the same monitor, return the cached refresh period
-		return this->cached_refresh_period_ms;
-	}
-
-	// the window was moved to another monitor (or nothing is cached yet),
-	// query the refresh rate of that monitor
-
-	MONITORINFOEXW mi{};
-	mi.cbSize = sizeof(mi);
-	if (GetMonitorInfoW(monitor, &mi) == 0) {
-		this->cached_refresh_period_monitor = monitor;
-		this->cached_refresh_period_ms = 0;
-		return 0;
-	}
-
-	DEVMODEW dm{};
-	dm.dmSize = sizeof(dm);
-	if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) == 0) {
-		this->cached_refresh_period_monitor = monitor;
-		this->cached_refresh_period_ms = 0;
-		return 0;
-	}
-
-	uint32_t refresh_period_ms = 0;
-	const uint32_t display_frequency_hz = dm.dmDisplayFrequency;
-	if (display_frequency_hz > 0) {
-		refresh_period_ms = 1000u / display_frequency_hz;
-	}
-
-	this->cached_refresh_period_monitor = monitor;
-	this->cached_refresh_period_ms = refresh_period_ms;
-
-	return refresh_period_ms;
 }

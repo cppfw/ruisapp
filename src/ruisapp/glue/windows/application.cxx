@@ -177,40 +177,6 @@ void application_glue::render()
 	}
 }
 
-uint32_t application_glue::get_wait_ms()
-{
-	constexpr uint32_t max_wait_ms = 100;
-
-	uint32_t to_wait_ms = 0;
-
-	for (const auto& w : this->windows) {
-		auto& win = w.second.get();
-		auto& nat_win = win.ruis_native_window.get();
-
-		if (!nat_win.is_render_pacing_enabled() || !nat_win.is_vsync_enabled()) {
-			continue;
-		}
-
-		// The swap of the vsync-enabled window waits for the next vertical blank, so a
-		// present submitted right after a blank takes about one refresh
-		// period to complete. This is an approximation: the present may be queued
-		// a bit after the refresh boundary, in which case this wait will expire
-		// a bit early, that is fine, the loop will just check again.
-		const uint32_t refresh_period_ms = nat_win.get_refresh_period_ms();
-
-		if (refresh_period_ms == 0 || refresh_period_ms >= max_wait_ms) {
-			// unknown or very slow refresh rate, do not limit the wait
-			return 0;
-		}
-
-		if (to_wait_ms == 0 || refresh_period_ms < to_wait_ms) {
-			to_wait_ms = refresh_period_ms;
-		}
-	}
-
-	return std::min(to_wait_ms, max_wait_ms);
-}
-
 void application_glue::post_to_ui_thread(std::function<void()> procedure)
 {
 	if ( //

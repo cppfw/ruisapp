@@ -171,15 +171,6 @@ public:
 	 */
 	void render();
 
-	/**
-	 * @brief Time to wait until the next expected refresh of the display the window is on.
-	 *
-	 * Only windows with the render pacing enabled are taken into account.
-	 *
-	 * @return time in milliseconds, 0 means no wait limit is needed.
-	 */
-	uint32_t get_wait_ms();
-
 	// posts a procedure to be executed on the UI thread's message queue
 	void post_to_ui_thread(std::function<void()> procedure);
 };
