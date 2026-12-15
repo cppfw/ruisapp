@@ -1,5 +1,7 @@
 #include "cube_widget.hpp"
 
+#include <string>
+
 cube_widget::cube_widget(
 	const utki::shared_ref<ruis::context>& context,
 	all_parameters params
@@ -59,6 +61,7 @@ cube_widget::cube_widget(
 
 	this->tex = this->context.get().loader().load<ruis::res::texture_2d>("tex_sample").to_shared_ptr();
 	this->rot.set_identity();
+	this->fps_label = params.fps_label;
 }
 
 void cube_widget::update(uint32_t dt)
@@ -69,7 +72,9 @@ void cube_widget::update(uint32_t dt)
 	++this->ups;
 	this->sec_counter += dt;
 	if (this->sec_counter >= std::milli::den) {
-		std::cout << "fps = " << std::dec << this->fps << " ups = " << this->ups << std::endl;
+		if (auto label = this->fps_label.lock()) {
+			label->set_string("fps = " + std::to_string(this->fps) + "  ups = " + std::to_string(this->ups));
+		}
 		this->fps = 0;
 		this->ups = 0;
 		this->sec_counter = 0;
