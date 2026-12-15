@@ -10,7 +10,8 @@ cube_widget::cube_widget(
 		context, //
 		std::move(params.layout_params),
 		std::move(params.widget)
-	)
+	),
+	fps_label(params.fps_label)
 {
 	// NOLINTNEXTLINE(cppcoreguidelines-avoid-magic-numbers)
 	std::array<ruis::vec3, 36> cube_pos = {
@@ -61,7 +62,6 @@ cube_widget::cube_widget(
 
 	this->tex = this->context.get().loader().load<ruis::res::texture_2d>("tex_sample").to_shared_ptr();
 	this->rot.set_identity();
-	this->fps_label = params.fps_label;
 }
 
 void cube_widget::update(uint32_t dt)
