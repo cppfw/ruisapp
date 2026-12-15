@@ -54,18 +54,6 @@ public:
 
 	utki::flags<ruis::mouse_button> mouse_button_state = false;
 
-	/**
-	 * @brief True while a frame rendered due to a dirty GUI has not been presented yet.
-	 *
-	 * When frame completion detection is available (see
-	 * native_window::is_frame_completion_supported()), the main loop skips rendering
-	 * the window until the presentation of the frame rendered for the dirty GUI is
-	 * done, otherwise the newly rendered frame would be queued behind the pending
-	 * one and latched to a later refresh boundary, adding a frame of latency.
-	 * The flag is cleared once the frame is presented (see application_glue::render()).
-	 */
-	bool frame_pending = false;
-
 	app_window(
 		utki::shared_ref<ruis::context> ruis_context, //
 		utki::shared_ref<native_window> ruis_native_window
@@ -176,17 +164,10 @@ public:
 	 * Only the windows with a dirty GUI (see ruis::gui::is_dirty()) are rendered - the GUI
 	 * components mark the GUI dirty when they change something that affects the rendering.
 	 *
-	 * When the window's renderer supports frame completion detection (see
-	 * native_window::is_frame_completion_supported()), rendering is additionally paced
-	 * with the display refresh rate:
-	 * - if a frame of the window has been rendered but its presentation is not done yet
-	 *   (see app_window::frame_pending), rendering is skipped for the window to avoid
-	 *   queuing the new frame behind the pending present;
-	 * - the frame buffers are swapped only when the previous frame is done, otherwise
-	 *   the render call would block on the vsync wait inside the swap;
-	 * - if the previous present of a window is not done at the end of the loop cycle,
-	 *   the wait below is limited to the expected refresh period, so that the loop
-	 *   resumes close to the refresh boundary to present the next frame.
+	 * All the dirty windows are rendered first and the buffers are swapped afterwards,
+	 * so that the rendering of all the windows of one frame is submitted before any of
+	 * the swaps waits for the vertical blank inside the vsync-enabled swap, which paces
+	 * the rendering with the display refresh rate.
 	 */
 	void render();
 
