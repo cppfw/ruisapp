@@ -136,6 +136,20 @@ public:
 	ruisapp::window& make_window(ruisapp::window_parameters window_params);
 	void destroy_window(app_window& w);
 
+	/**
+	 * @brief Render the windows of the application in the main loop.
+	 *
+	 * Only the windows with a dirty GUI (see ruis::gui::is_dirty()) are rendered - the GUI
+	 * components mark the GUI dirty when they change something that affects the rendering.
+	 *
+	 * All the dirty windows are rendered first and their buffers are swapped afterwards, so
+	 * that the rendering of all the windows of one frame is submitted before any of them is
+	 * presented. Cocoa provides no compositor frame-completion callback (unlike Wayland's
+	 * frame callback and the X11 Present extension) that the glue could use to defer the
+	 * swap, so the buffers are swapped here, synchronously, in the main loop; the
+	 * vsync-enabled presentation of the backend paces the rendering with the display refresh
+	 * rate.
+	 */
 	void render();
 
 	// posts a procedure to be executed on the UI (main) thread
