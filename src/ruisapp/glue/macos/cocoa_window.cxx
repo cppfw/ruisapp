@@ -464,16 +464,16 @@ cocoa_window_wrapper::cocoa_window_wrapper(
 		static NSRect first_frame = NSZeroRect;
 		auto w =
 			[[CocoaWindow alloc] initWithContentRect:NSMakeRect(
-													 0, //
-													 0,
-													 window_params.dims.x(),
-													 window_params.dims.y()
-											 )
-										styleMask:(NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable |
-										 NSWindowStyleMaskClosable | NSWindowStyleMaskTitled)
-										backing:NSBackingStoreBuffered
-										defer:NO
-										viewClass:viewClass];
+														 0, //
+														 0,
+														 window_params.dims.x(),
+														 window_params.dims.y()
+													 )
+										   styleMask:(NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable |
+													  NSWindowStyleMaskClosable | NSWindowStyleMaskTitled)
+											 backing:NSBackingStoreBuffered
+											   defer:NO
+										   viewClass:viewClass];
 		if (!w) {
 			throw std::runtime_error(
 				"cocoa_window_wrapper::cocoa_window_wrapper(): failed to create cocoa window object"
