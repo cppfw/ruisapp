@@ -398,7 +398,9 @@ void handle_character_input(
 		return;
 	}
 
-	w->ruis_native_window.get().notify_minimized(true);
+	// all the macos native windows derive from cocoa_window, so the downcast is safe;
+	// notify_minimized() updates the state without re-miniaturizing the window
+	static_cast<cocoa_window&>(w->ruis_native_window.get()).notify_minimized(true);
 }
 
 - (void)windowDidDeminiaturize:(NSNotification*)n
@@ -409,7 +411,7 @@ void handle_character_input(
 		return;
 	}
 
-	w->ruis_native_window.get().notify_minimized(false);
+	static_cast<cocoa_window&>(w->ruis_native_window.get()).notify_minimized(false);
 }
 
 - (void)windowDidChangeScreen:(NSNotification*)n
@@ -590,7 +592,7 @@ void cocoa_window::set_minimized(bool minimized) noexcept
 void cocoa_window::set_maximized(bool maximized) noexcept
 {
 	if (maximized) {
-		if ([[this->win.window isZoomed]] == NO) {
+		if ([this->win.window isZoomed] == NO) {
 			// save the window frame to restore it on unmaximize (AppKit provides no way to
 			// un-zoom a window directly)
 			NSRect rect = [this->win.window frame];
@@ -603,7 +605,7 @@ void cocoa_window::set_maximized(bool maximized) noexcept
 			[this->win.window zoom:nil];
 		}
 	} else {
-		if ([[this->win.window isZoomed]] == YES) {
+		if ([this->win.window isZoomed] == YES) {
 			NSRect rect;
 			rect.origin.x = this->before_maximized_window_rect.p.x();
 			rect.origin.y = this->before_maximized_window_rect.p.y();
