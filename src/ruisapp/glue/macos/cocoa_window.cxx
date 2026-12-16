@@ -454,23 +454,46 @@ cocoa_window_wrapper::cocoa_window_wrapper(
 	bool visible
 ) :
 	window([&]() {
+		// Position the window so that it does not open exactly on top of the
+		// first (main) window (which would hide it entirely when the main window
+		// is brought to the front). The first window is centered on the screen;
+		// each subsequent window is placed to the right of the first window,
+		// cascading further right by 72px for each additional window, with its
+		// top edge aligned to the first window's top edge.
+		static int win_count = 0;
+		static NSRect first_frame = NSZeroRect;
 		auto w =
 			[[CocoaWindow alloc] initWithContentRect:NSMakeRect(
-														 0, //
-														 0,
-														 window_params.dims.x(),
-														 window_params.dims.y()
-													 )
-										   styleMask:(NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable |
-													  NSWindowStyleMaskClosable | NSWindowStyleMaskTitled)
-											 backing:NSBackingStoreBuffered
-											   defer:NO
-										   viewClass:viewClass];
+													 0, //
+													 0,
+													 window_params.dims.x(),
+													 window_params.dims.y()
+											 )
+										styleMask:(NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable |
+										 NSWindowStyleMaskClosable | NSWindowStyleMaskTitled)
+										backing:NSBackingStoreBuffered
+										defer:NO
+										viewClass:viewClass];
 		if (!w) {
 			throw std::runtime_error(
 				"cocoa_window_wrapper::cocoa_window_wrapper(): failed to create cocoa window object"
 			);
 		}
+		if (win_count == 0) {
+			// center the first (main) window on the screen
+			[w center];
+			first_frame = [w frame];
+		} else {
+			// position this window to the right of the first (main) window,
+			// cascading each additional window further right by 72px, with its
+			// top edge aligned to the main window's top edge
+			const double off = 72.0 * (win_count - 1);
+			auto wf = [w frame];
+			const double x = first_frame.origin.x + first_frame.size.width + 72.0 + off;
+			const double y = first_frame.origin.y + first_frame.size.height - wf.size.height;
+			[w setFrameOrigin:NSMakePoint(x, y)];
+		}
+		win_count++;
 		return w;
 	}())
 {
