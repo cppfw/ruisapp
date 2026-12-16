@@ -44,6 +44,10 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #error "Unknown graphics API"
 #endif
 
+// Note: of the window-control setters, only set_fullscreen_internal() is implemented on iOS
+// (in the per-backend window files): the iOS window is owned by the OS and always covers
+// the whole screen, so set_minimized()/set_maximized()/set_dims() do not apply.
+
 // include implementations
 #include "application.cxx"
 #ifdef RUISAPP_RENDER_METAL

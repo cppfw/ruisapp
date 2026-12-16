@@ -26,6 +26,9 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include "../../window.hpp"
 #include "../egl_utils.hxx"
 
+// Note: of the window-control setters, only set_fullscreen_internal() is implemented on
+// Android: the ANativeActivity's window is system-managed (it always covers the screen
+// and is sized by the OS), so set_minimized()/set_maximized()/set_dims() do not apply.
 namespace {
 class native_window : public ruis::render::native_window
 {

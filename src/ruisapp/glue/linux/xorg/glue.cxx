@@ -434,6 +434,9 @@ public:
 				w.gui.set_viewport(ruis::rect(0, w.new_win_dims));
 				// the resize changes the GUI layout, so the GUI needs rendering
 				w.gui.set_dirty();
+				// update the dimensions recorded in the native window, so that get_dims() reflects
+				// the external resize (e.g. the window manager maximizing the window)
+				w.ruis_native_window.get().set_actual_dims(w.new_win_dims.to<unsigned>());
 			}
 			w.new_win_dims = {-1, -1};
 		}

@@ -390,6 +390,28 @@ void handle_character_input(
 	w->resize(new_win_dims);
 }
 
+- (void)windowDidMiniaturize:(NSNotification*)n
+{
+	auto* w = self->view->window;
+
+	if (!w) {
+		return;
+	}
+
+	w->ruis_native_window.get().notify_minimized(true);
+}
+
+- (void)windowDidDeminiaturize:(NSNotification*)n
+{
+	auto* w = self->view->window;
+
+	if (!w) {
+		return;
+	}
+
+	w->ruis_native_window.get().notify_minimized(false);
+}
+
 - (void)windowDidChangeScreen:(NSNotification*)n
 {
 	auto* w = self->view->window;
@@ -551,6 +573,60 @@ void cocoa_window::set_mouse_cursor_visible(bool visible)
 		[NSCursor hide];
 	}
 	this->mouse_cursor_currently_visible = visible;
+}
+
+void cocoa_window::set_minimized(bool minimized) noexcept
+{
+	if (minimized) {
+		[this->win.window miniaturize:nil];
+	} else {
+		[this->win.window deminiaturize:nil];
+	}
+
+	// updates is_minimized_v in the base class
+	this->ruis::render::native_window::set_minimized(minimized);
+}
+
+void cocoa_window::set_maximized(bool maximized) noexcept
+{
+	if (maximized) {
+		if ([[this->win.window isZoomed]] == NO) {
+			// save the window frame to restore it on unmaximize (AppKit provides no way to
+			// un-zoom a window directly)
+			NSRect rect = [this->win.window frame];
+			this->before_maximized_window_rect.p.x() = rect.origin.x;
+			this->before_maximized_window_rect.p.y() = rect.origin.y;
+			this->before_maximized_window_rect.d.x() = rect.size.width;
+			this->before_maximized_window_rect.d.y() = rect.size.height;
+
+			// zooms the window to the standard frame (the same action the maximize button performs)
+			[this->win.window zoom:nil];
+		}
+	} else {
+		if ([[this->win.window isZoomed]] == YES) {
+			NSRect rect;
+			rect.origin.x = this->before_maximized_window_rect.p.x();
+			rect.origin.y = this->before_maximized_window_rect.p.y();
+			rect.size.width = this->before_maximized_window_rect.d.x();
+			rect.size.height = this->before_maximized_window_rect.d.y();
+
+			[this->win.window setFrame:rect display:YES animate:NO];
+		}
+	}
+
+	// updates is_maximized_v in the base class
+	this->ruis::render::native_window::set_maximized(maximized);
+}
+
+void cocoa_window::set_dims(const r4::vector2<unsigned> dims) const noexcept
+{
+	// the requested dims are in physical pixels (see get_dims()), so convert them to points
+	auto scale = this->get_scale();
+
+	[this->win.window setContentSize:NSMakeSize(
+										 ruis::real(dims.x()) / scale, //
+										 ruis::real(dims.y()) / scale
+									 )];
 }
 
 void cocoa_window::set_fullscreen_internal(bool enable)

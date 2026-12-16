@@ -37,6 +37,9 @@ struct xdg_toplevel_wrapper {
 	// true if the compositor advertised the minimize capability via the wm_capabilities event
 	bool can_minimize = false;
 
+	// true if the compositor advertised the maximize capability via the wm_capabilities event
+	bool can_maximize = false;
+
 	static void xdg_toplevel_configure(
 		void* data, //
 		xdg_toplevel* xdg_toplevel,

@@ -535,6 +535,52 @@ void native_window::set_fullscreen_internal(bool enable)
 	}
 }
 
+void native_window::set_minimized(bool minimized) noexcept
+{
+	ShowWindow(
+		this->window.handle, //
+		minimized ? SW_MINIMIZE : SW_RESTORE
+	);
+
+	// updates is_minimized_v in the base class
+	this->ruis::render::native_window::set_minimized(minimized);
+}
+
+void native_window::set_maximized(bool maximized) noexcept
+{
+	ShowWindow(
+		this->window.handle, //
+		maximized ? SW_MAXIMIZE : SW_RESTORE
+	);
+
+	// updates is_maximized_v in the base class
+	this->ruis::render::native_window::set_maximized(maximized);
+}
+
+void native_window::set_dims(const r4::vector2<unsigned> dims) const noexcept
+{
+	// the requested dims are the client area dimensions (see get_dims()), so convert them to the
+	// outer window dimensions using the current window styles
+	RECT client_rect{0, 0, int(dims.x()), int(dims.y())};
+
+	AdjustWindowRectEx(
+		&client_rect, //
+		GetWindowLong(this->window.handle, GWL_STYLE),
+		GetMenu(this->window.handle) != nullptr,
+		GetWindowLong(this->window.handle, GWL_EXSTYLE)
+	);
+
+	SetWindowPos(
+		this->window.handle,
+		nullptr, // no z-order change
+		0, // no move
+		0,
+		client_rect.right - client_rect.left, // width
+		client_rect.bottom - client_rect.top, // height
+		SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+	);
+}
+
 void native_window::set_vsync_enabled_internal(bool enable)
 {
 #ifdef RUISAPP_RENDER_OPENGL
