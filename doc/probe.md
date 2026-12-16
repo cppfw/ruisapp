@@ -82,6 +82,39 @@ An unknown command yields an `error { unknown_command }` node. For the full
 set of widget/gui commands that can be forwarded through `for_window`, see the
 *ruis* probe documentation.
 
+### Window control commands
+
+The following window control commands are available through `for_window`:
+
+| command | form | meaning |
+|---------|------|---------|
+| `set_minimized` | `{ true \| false }` | minimize or unminimize the window |
+| `is_minimized` | — | query if window is minimized (returns `true` or `false`) |
+| `set_maximized` | `{ true \| false }` | maximize or unmaximize the window |
+| `is_maximized` | — | query if window is maximized (returns `true` or `false`) |
+| `set_fullscreen` | `{ true \| false }` | enter or exit fullscreen mode |
+| `is_fullscreen` | — | query if window is fullscreen (returns `true` or `false`) |
+| `get_dims` | — | get window dimensions (returns two nodes: width, height) |
+| `set_dims` | `{ width height }` | set window dimensions in pixels |
+| `set_mouse_cursor_visible` | `{ true \| false }` | show or hide the mouse cursor |
+| `set_virtual_keyboard_visible` | `{ true \| false }` | show or hide the virtual keyboard (mobile platforms) |
+
+Example usage:
+
+```
+run {
+  for_window {
+    index { 0 }
+    set_maximized { true }
+  }
+  loop
+  for_window {
+    index { 0 }
+    is_maximized
+  }
+}
+```
+
 ### The response
 
 Once all the commands of a `run{...}` batch have been executed, the responses
