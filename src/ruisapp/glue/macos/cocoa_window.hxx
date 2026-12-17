@@ -118,6 +118,9 @@ protected:
 	// Frame of the window (points) at the time of fullscreen entry, used for fullscreen toggle.
 	r4::rectangle<int> before_fullscreen_window_rect{0, 0, 0, 0};
 
+	// Frame of the window (points) at the time of maximize, used to restore it on unmaximize.
+	r4::rectangle<int> before_maximized_window_rect{0, 0, 0, 0};
+
 	bool mouse_cursor_currently_visible = true;
 
 	ruis::vec2 cur_win_dims;
@@ -169,7 +172,26 @@ public:
 
 	void set_mouse_cursor_visible(bool visible) override;
 
+	void set_minimized(bool minimized) noexcept override;
+
+	void set_maximized(bool maximized) noexcept override;
+
+	void set_dims(const r4::vector2<unsigned> dims) const noexcept override;
+
 	void set_fullscreen_internal(bool enable) override;
+
+	/**
+	 * @brief Update the minimized state stored in the native_window base class without performing
+	 * any actual window action.
+	 * Called by the window delegate when the window is miniaturized/restored by the user
+	 * (e.g. via the Dock or the miniaturize button in the window's title bar).
+	 */
+	void notify_minimized(bool minimized) noexcept
+	{
+		// qualified call to the base class to update the state without going through the
+		// set_minimized() override, which would miniaturize/deminiaturize the window again
+		this->ruis::render::native_window::set_minimized(minimized);
+	}
 
 	// Called by the window delegate on every resize. The base records the new
 	// dimensions; the derived classes add the backend-specific surface update.

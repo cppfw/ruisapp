@@ -181,6 +181,26 @@ public:
 		}
 	}
 
+	void set_maximized(bool maximized) noexcept override
+	{
+		if (!this->xdg_toplevel.can_maximize) {
+			// the compositor did not advertise the maximize capability via the wm_capabilities event,
+			// so it would ignore the set_maximized request
+			utki::logcat_debug("wayland_window::set_maximized(): the compositor does not support maximizing", '\n');
+			return;
+		}
+
+		// updates is_maximized_v in the base class; the compositor confirms the state change
+		// in the configure event, which is picked up by notify_maximized()
+		this->ruis::render::native_window::set_maximized(maximized);
+
+		if (maximized) {
+			xdg_toplevel_set_maximized(this->xdg_toplevel.toplevel);
+		} else {
+			xdg_toplevel_unset_maximized(this->xdg_toplevel.toplevel);
+		}
+	}
+
 	void set_minimized(bool minimized) noexcept override
 	{
 		if (!minimized) {

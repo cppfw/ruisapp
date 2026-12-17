@@ -176,6 +176,12 @@ public:
 
 	void set_fullscreen_internal(bool enable) override;
 
+	void set_minimized(bool minimized) noexcept override;
+
+	void set_maximized(bool maximized) noexcept override;
+
+	void set_dims(const r4::vector2<unsigned> dims) const noexcept override;
+
 	void set_vsync_enabled_internal(bool enable) override;
 };
 } // namespace

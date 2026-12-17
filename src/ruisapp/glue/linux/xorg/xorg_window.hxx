@@ -358,16 +358,27 @@ public:
 		this->current_dims = dims;
 	}
 
-	void set_fullscreen_internal(bool enable) override
+	/**
+	 * @brief Update the recorded window dimensions after an external resize, i.e. a resize that
+	 * was not requested via set_dims() (e.g. the window manager resizing the window in response
+	 * to a maximize request, or the user resizing the window via the window decorations).
+	 */
+	void set_actual_dims(const r4::vector2<unsigned> dims)
+	{
+		this->current_dims = dims;
+	}
+
+	/**
+	 * @brief Send a _NET_WM_STATE client message to the window manager (EWMH).
+	 * @param action - the _NET_WM_STATE action: 0 (remove the state), 1 (add the state), 2 (toggle the state).
+	 * @param state1 - the first state atom to be acted upon.
+	 * @param state2 - the second state atom to be acted upon (None if not used).
+	 */
+	void send_wm_state_message(int action, const Atom& state1, const Atom& state2) const
 	{
 		Atom state_atom = XInternAtom(
 			this->display.get().xorg_display.display, //
 			"_NET_WM_STATE",
-			False
-		);
-		Atom atom = XInternAtom(
-			this->display.get().xorg_display.display, //
-			"_NET_WM_STATE_FULLSCREEN",
 			False
 		);
 
@@ -383,15 +394,15 @@ public:
 
 		// use union from third-party code
 		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
-		event.xclient.data.l[0] = enable ? 1 : 0;
+		event.xclient.data.l[0] = action;
 
 		// use union from third-party code
 		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
-		event.xclient.data.l[1] = long(atom);
+		event.xclient.data.l[1] = long(state1);
 
 		// use union from third-party code
 		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
-		event.xclient.data.l[2] = 0;
+		event.xclient.data.l[2] = long(state2);
 
 		XSendEvent(
 			this->display.get().xorg_display.display, //
@@ -403,6 +414,56 @@ public:
 		);
 
 		this->display.get().xorg_display.flush();
+	}
+
+	void set_fullscreen_internal(bool enable) override
+	{
+		Atom atom = XInternAtom(
+			this->display.get().xorg_display.display, //
+			"_NET_WM_STATE_FULLSCREEN",
+			False
+		);
+
+		this->send_wm_state_message(enable ? 1 : 0, atom, None);
+	}
+
+	void set_minimized(bool minimized) noexcept override
+	{
+		// Un-minimizing a window is done by removing the _NET_WM_STATE_HIDDEN state (EWMH);
+		// X11 provides no notification of the window manager honoring the request (or of the
+		// user minimizing/unminimizing the window via the window decorations), so the state is
+		// updated in the base class optimistically.
+		Atom atom = XInternAtom(
+			this->display.get().xorg_display.display, //
+			"_NET_WM_STATE_HIDDEN",
+			False
+		);
+
+		this->send_wm_state_message(minimized ? 1 : 0, atom, None);
+
+		// updates is_minimized_v in the base class
+		this->ruis::render::native_window::set_minimized(minimized);
+	}
+
+	void set_maximized(bool maximized) noexcept override
+	{
+		// The window is maximized by adding (or unmaximized by removing) the
+		// _NET_WM_STATE_MAXIMIZED_VERT and _NET_WM_STATE_MAXIMIZED_HORZ states (EWMH).
+		Atom vert = XInternAtom(
+			this->display.get().xorg_display.display, //
+			"_NET_WM_STATE_MAXIMIZED_VERT",
+			False
+		);
+		Atom horz = XInternAtom(
+			this->display.get().xorg_display.display, //
+			"_NET_WM_STATE_MAXIMIZED_HORZ",
+			False
+		);
+
+		this->send_wm_state_message(maximized ? 1 : 0, vert, horz);
+
+		// updates is_maximized_v in the base class
+		this->ruis::render::native_window::set_maximized(maximized);
 	}
 
 	void set_mouse_cursor(ruis::mouse_cursor c) override

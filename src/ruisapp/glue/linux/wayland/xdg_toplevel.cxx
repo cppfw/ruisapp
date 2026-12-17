@@ -107,13 +107,17 @@ void xdg_toplevel_wrapper::xdg_toplevel_configure(
 				});
 				state.fullscreen = true;
 				break;
+			case XDG_TOPLEVEL_STATE_MAXIMIZED:
+				utki::log_debug([](auto& o) {
+					o << "    maximized" << std::endl;
+				});
+				state.maximized = true;
+				break;
 			default:
 				utki::log_debug([&](auto& o) {
 					o << "    " <<
 						[&s]() {
 							switch (s) {
-								case XDG_TOPLEVEL_STATE_MAXIMIZED:
-									return "maximized";
 								case XDG_TOPLEVEL_STATE_RESIZING:
 									return "resizing";
 								case XDG_TOPLEVEL_STATE_ACTIVATED:
@@ -168,6 +172,13 @@ void xdg_toplevel_wrapper::xdg_toplevel_configure(
 	utki::scope_exit save_actual_state_scope_exit([&]() {
 		win.actual_state = state;
 	});
+
+	if (win.actual_state.maximized != state.maximized) {
+		// the compositor reported a change of the maximized state, which can happen both when the
+		// client requested it (via xdg_toplevel.set_maximized/unset_maximized) and when the user
+		// changed it via the desktop environment (e.g. clicked the maximize button)
+		win.notify_maximized(state.maximized);
+	}
 
 	// TODO: refactor. Figure out what is the actual protocol about configure calls with zero/non-zero window size,
 	// states reported etc.
@@ -272,20 +283,28 @@ void xdg_toplevel_wrapper::xdg_toplevel_wm_capabilities(
 	auto& self = *static_cast<xdg_toplevel_wrapper*>(data);
 
 	self.can_minimize = false;
+	self.can_maximize = false;
 
 	auto caps = static_cast<const uint32_t*>(capabilities->data);
 	const size_t num_caps = capabilities->size / sizeof(uint32_t);
 
 	for (size_t i = 0; i < num_caps; ++i) {
-		if (*caps == XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE) {
-			self.can_minimize = true;
-			break;
+		switch (*caps) {
+			case XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE:
+				self.can_minimize = true;
+				break;
+			case XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE:
+				self.can_maximize = true;
+				break;
+			default:
+				break;
 		}
 		++caps;
 	}
 
 	utki::log_debug([&](auto& o) {
-		o << "xdg_toplevel wm_capabilities: can_minimize = " << std::boolalpha << self.can_minimize << std::endl;
+		o << "xdg_toplevel wm_capabilities: can_minimize = " << std::boolalpha << self.can_minimize
+		  << ", can_maximize = " << self.can_maximize << std::endl;
 	});
 }
 

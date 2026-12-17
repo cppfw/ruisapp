@@ -50,6 +50,7 @@ public:
 	// keep track of window state as notified by Wayland
 	struct window_state {
 		bool fullscreen = false;
+		bool maximized = false;
 		bool activated = false;
 	} actual_state;
 
@@ -88,6 +89,20 @@ public:
 	}
 
 	void resize(const r4::vector2<uint32_t>& dims);
+
+	/**
+	 * @brief Notify that the window's maximized state has changed, as reported by the compositor
+	 * in the xdg_toplevel.configure event.
+	 *
+	 * Updates the state stored in the native_window base class without requesting the state change
+	 * from the compositor again (which the set_maximized() override would do).
+	 */
+	void notify_maximized(bool maximized) noexcept
+	{
+		// qualified call to the base class to update the state without going through the
+		// set_maximized() override, which would request the state change from the compositor again
+		this->ruis_native_window.get().ruis::render::native_window::set_maximized(maximized);
+	}
 
 	void refresh_dimensions();
 

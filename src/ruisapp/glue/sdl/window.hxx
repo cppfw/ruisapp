@@ -179,6 +179,40 @@ public:
 		}
 	}
 
+	void set_minimized(bool minimized) noexcept override
+	{
+		if (minimized) {
+			SDL_MinimizeWindow(this->sdl_window.window);
+		} else {
+			SDL_RestoreWindow(this->sdl_window.window);
+		}
+
+		// updates is_minimized_v in the base class
+		this->ruis::render::native_window::set_minimized(minimized);
+	}
+
+	void set_maximized(bool maximized) noexcept override
+	{
+		if (maximized) {
+			SDL_MaximizeWindow(this->sdl_window.window);
+		} else {
+			SDL_RestoreWindow(this->sdl_window.window);
+		}
+
+		// updates is_maximized_v in the base class
+		this->ruis::render::native_window::set_maximized(maximized);
+	}
+
+	void set_dims(const r4::vector2<unsigned> dims) const noexcept override
+	{
+		// the dims are in physical pixels, which is what SDL_SetWindowSize() expects
+		SDL_SetWindowSize(
+			this->sdl_window.window, //
+			int(dims.x()),
+			int(dims.y())
+		);
+	}
+
 	void set_virtual_keyboard_visible(bool visible, ruis::keyboard_kind kind) noexcept override;
 };
 } // namespace
