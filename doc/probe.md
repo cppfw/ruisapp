@@ -84,7 +84,7 @@ set of widget/gui commands that can be forwarded through `for_window`, see the
 
 ### Window control commands
 
-The following window control commands are available through `for_window`:
+The following window control commands are implemented in the **ruis** GUI library (not in ruisapp directly) and are accessed by forwarding through `for_window` to the window's GUI probe:
 
 | command | form | meaning |
 |---------|------|---------|
