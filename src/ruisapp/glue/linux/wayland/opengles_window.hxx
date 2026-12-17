@@ -47,7 +47,11 @@ public:
 	) :
 		wayland_window(
 			std::move(display), //
-			window_params
+			window_params,
+			// The offscreen factory context window (created with no shared context window to share
+			// with) must not be mapped, so that it does not show up in the taskbar (ruisapp#81);
+			// this mirrors the X11 glue where visible = (shared != nullptr).
+			shared_gl_context_native_window != nullptr
 		),
 		egl_config(
 			this->display.get().egl_display, //

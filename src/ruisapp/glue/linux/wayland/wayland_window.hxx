@@ -21,6 +21,8 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #pragma once
 
+#include <optional>
+
 #include <ruis/render/native_window.hpp>
 
 #include "display.hxx"
@@ -38,8 +40,15 @@ class wayland_window : public ruis::render::native_window
 protected:
 	const utki::shared_ref<display_wrapper> display;
 	wayland_surface_wrapper wayland_surface;
-	xdg_surface_wrapper xdg_surface;
-	xdg_toplevel_wrapper xdg_toplevel;
+	// xdg_surface and xdg_toplevel are only created for windows that should be mapped on the
+	// screen, i.e. for windows created with visible == true. Wayland has no protocol request
+	// to hide a window from the taskbar while keeping it mapped (unlike X11's
+	// _NET_WM_STATE_SKIP_TASKBAR), so a window that must not show up in the taskbar
+	// (e.g. the offscreen factory context window, see ruisapp#81) is not mapped at all:
+	// no xdg_surface/xdg_toplevel is created and the surface is never committed, so the
+	// compositor never sees the window.
+	std::optional<xdg_surface_wrapper> xdg_surface;
+	std::optional<xdg_toplevel_wrapper> xdg_toplevel;
 	wayland_egl_window_wrapper wayland_egl_window;
 	wayland_surface_wrapper::scale_and_dpi scale_and_dpi;
 	ruis::mouse_cursor cur_mouse_cursor = ruis::mouse_cursor::arrow;
@@ -62,18 +71,36 @@ public:
 		return ret;
 	}();
 
-	wayland_window(utki::shared_ref<display_wrapper> display, const ruisapp::window_parameters& window_params) :
+	wayland_window(
+		utki::shared_ref<display_wrapper> display,
+		const ruisapp::window_parameters& window_params,
+		bool visible
+	) :
 		display(std::move(display)),
 		wayland_surface(this->display.get().wayland_compositor),
-		xdg_surface(
-			this->wayland_surface, //
-			this->display.get().xdg_wm_base
-		),
-		xdg_toplevel(
-			this->wayland_surface, //
-			this->xdg_surface,
-			window_params
-		),
+		xdg_surface([&]() -> std::optional<xdg_surface_wrapper> {
+			if (!visible) {
+				return std::nullopt;
+			}
+			// NOTE: the wrappers are neither copyable nor movable, so they must be constructed
+			// in place via the std::in_place std::optional constructor, not returned by value.
+			return std::optional<xdg_surface_wrapper>(
+				std::in_place, //
+				this->wayland_surface, //
+				this->display.get().xdg_wm_base
+			);
+		}()),
+		xdg_toplevel([&]() -> std::optional<xdg_toplevel_wrapper> {
+			if (!this->xdg_surface.has_value()) {
+				return std::nullopt;
+			}
+			return std::optional<xdg_toplevel_wrapper>(
+				std::in_place, //
+				this->wayland_surface, //
+				*this->xdg_surface,
+				window_params
+			);
+		}()),
 		wayland_egl_window(
 			this->wayland_surface, //
 			window_params.dims
@@ -83,6 +110,18 @@ public:
 		utki::log_debug([](auto& o) {
 			o << "wayland_window constructed" << std::endl;
 		});
+	}
+
+	/**
+	 * @brief Check whether the window is mapped on the screen.
+	 *
+	 * The window is not mapped if it was created with visible == false, in which case no
+	 * xdg_surface/xdg_toplevel is created and the surface is never committed, so the
+	 * compositor never sees the window (see ruisapp#81).
+	 */
+	bool is_mapped() const noexcept
+	{
+		return this->xdg_toplevel.has_value();
 	}
 
 	void resize(const r4::vector2<uint32_t>& dims);
@@ -167,26 +206,34 @@ public:
 
 	void set_fullscreen_internal(bool enable) override
 	{
+		if (!this->xdg_toplevel.has_value()) {
+			// the window is not mapped (visible == false), so there is no toplevel to set fullscreen on
+			return;
+		}
+
 		if (enable) {
 			this->pre_fullscreen_win_dims = this->cur_window_dims;
 			utki::log_debug([&](auto& o) {
 				o << " old win dims = " << std::dec << this->pre_fullscreen_win_dims << std::endl;
 			});
 			xdg_toplevel_set_fullscreen(
-				this->xdg_toplevel.toplevel, //
+				this->xdg_toplevel->toplevel, //
 				nullptr // output
 			);
 		} else {
-			xdg_toplevel_unset_fullscreen(this->xdg_toplevel.toplevel);
+			xdg_toplevel_unset_fullscreen(this->xdg_toplevel->toplevel);
 		}
 	}
 
 	void set_maximized(bool maximized) noexcept override
 	{
-		if (!this->xdg_toplevel.can_maximize) {
-			// the compositor did not advertise the maximize capability via the wm_capabilities event,
-			// so it would ignore the set_maximized request
-			utki::logcat_debug("wayland_window::set_maximized(): the compositor does not support maximizing", '\n');
+		if (!this->xdg_toplevel.has_value() || !this->xdg_toplevel->can_maximize) {
+			// either the window is not mapped (visible == false, see ruisapp#81), so there is no
+			// toplevel to set the state on, or the compositor did not advertise the maximize
+			// capability via the wm_capabilities event, so it would ignore the set_maximized request
+			if (this->xdg_toplevel.has_value()) {
+				utki::logcat_debug("wayland_window::set_maximized(): the compositor does not support maximizing", '\n');
+			}
 			return;
 		}
 
@@ -195,9 +242,9 @@ public:
 		this->ruis::render::native_window::set_maximized(maximized);
 
 		if (maximized) {
-			xdg_toplevel_set_maximized(this->xdg_toplevel.toplevel);
+			xdg_toplevel_set_maximized(this->xdg_toplevel->toplevel);
 		} else {
-			xdg_toplevel_unset_maximized(this->xdg_toplevel.toplevel);
+			xdg_toplevel_unset_maximized(this->xdg_toplevel->toplevel);
 		}
 	}
 
@@ -213,7 +260,7 @@ public:
 			return;
 		}
 
-		if (!this->xdg_toplevel.can_minimize) {
+		if (!this->xdg_toplevel.has_value() || !this->xdg_toplevel->can_minimize) {
 			// the compositor did not advertise the minimize capability via the wm_capabilities event,
 			// so it would ignore the set_minimized request
 			utki::logcat_debug("wayland_window::set_minimized(): the compositor does not support minimizing", '\n');
@@ -223,7 +270,7 @@ public:
 		// updates is_minimized_v in the base class
 		this->ruis::render::native_window::set_minimized(true);
 
-		xdg_toplevel_set_minimized(this->xdg_toplevel.toplevel);
+		xdg_toplevel_set_minimized(this->xdg_toplevel->toplevel);
 	}
 
 	/**
