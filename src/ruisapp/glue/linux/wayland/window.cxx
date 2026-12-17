@@ -26,7 +26,18 @@ void wayland_window::resize(const r4::vector2<uint32_t>& dims)
 	utki::logcat_debug("native_window::resize(): dims = ", dims, '\n');
 	this->cur_window_dims = dims;
 
-	this->scale_and_dpi = this->wayland_surface.find_scale_and_dpi(this->display.get().wayland_registry.outputs);
+	// Recompute the window scale only when the surface is on some output. When it is not on
+	// any output (the window is minimized or is in a minimize/restore transition), keep the
+	// last known scale instead of letting find_scale_and_dpi() fall back to its default of 1:
+	// downgrading the surface's buffer_scale to 1 while the last committed buffer is still
+	// cur_window_dims * last_scale would make the compositor reinterpret that buffer as a
+	// cur_window_dims * last_scale logical window (a buffer is interpreted as
+	// buffer_size / buffer_scale) and send back a configure with inflated dimensions, which
+	// corrupts the window size on restore (ruisapp#86). The scale is recomputed as soon as
+	// the surface (re-)enters an output.
+	if (this->wayland_surface.is_on_output()) {
+		this->scale_and_dpi = this->wayland_surface.find_scale_and_dpi(this->display.get().wayland_registry.outputs);
+	}
 
 	auto d = dims * this->scale_and_dpi.scale;
 
