@@ -356,7 +356,9 @@ public:
 					.title = {},
 					.fullscreen = false,
 					.taskbar = false
-    }
+    },
+				// do not map the window, so that it does not show up in the taskbar (ruisapp#81)
+				false
 			)
 #else
 			utki::make_shared<native_window_type>(

@@ -198,7 +198,8 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 #ifdef RUISAPP_RENDER_VULKAN
 	auto ruis_native_window = utki::make_shared<native_window_type>(
 		this->display, //
-		window_params
+		window_params,
+		true // map the window so that it is visible and shows up in the taskbar
 	);
 #else
 	auto ruis_native_window = utki::make_shared<native_window_type>(
@@ -288,19 +289,25 @@ ruisapp::window& application_glue::make_window(ruisapp::window_parameters window
 	// so we need to block here and wait until the EGL surface is created before proceeding further.
 	// We need to wait until Wayland events are handled and xdg_surface configure callback creates the EGL surface.
 	// For that we run the wl_display_roundtrip() in a loop until the EGL surface is created.
-	while (!ret_win.ruis_native_window.get().is_egl_surface_created()) {
-		if (wl_display_roundtrip(this->display.get().wayland_display.display) < 0) {
-			throw std::runtime_error(
-				utki::cat("wl_display_roundtrip() failed while waiting for EGL surface creation: ", strerror(errno))
-			);
+	// NOTE: an unmapped window (created with visible == false, see ruisapp#81) never gets the
+	// configure callback, so its EGL surface will never be created; do not wait for it.
+	if (ret_win.ruis_native_window.get().is_mapped()) {
+		while (!ret_win.ruis_native_window.get().is_egl_surface_created()) {
+			if (wl_display_roundtrip(this->display.get().wayland_display.display) < 0) {
+				throw std::runtime_error(
+					utki::cat("wl_display_roundtrip() failed while waiting for EGL surface creation: ", strerror(errno))
+				);
+			}
 		}
-	}
 
-	utki::assert(ret_win.ruis_native_window.get().is_egl_surface_created(), SL);
+		utki::assert(ret_win.ruis_native_window.get().is_egl_surface_created(), SL);
+	}
 #elif defined(RUISAPP_RENDER_VULKAN)
-	// A roundtrip ensures the compositor has processed the toplevel and the
-	// surface is mapped, so the Vulkan surface created from it is valid.
-	wl_display_roundtrip(this->display.get().wayland_display.display);
+	if (ret_win.ruis_native_window.get().is_mapped()) {
+		// A roundtrip ensures the compositor has processed the toplevel and the
+		// surface is mapped, so the Vulkan surface created from it is valid.
+		wl_display_roundtrip(this->display.get().wayland_display.display);
+	}
 #endif
 
 	return ret_win;

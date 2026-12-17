@@ -33,11 +33,13 @@ class vulkan_native_window : public wayland_window
 public:
 	vulkan_native_window(
 		utki::shared_ref<display_wrapper> display,
-		const ruisapp::window_parameters& window_params
+		const ruisapp::window_parameters& window_params,
+		bool visible
 	) :
 		wayland_window(
 			std::move(display), //
-			window_params
+			window_params,
+			visible
 		)
 	{}
 
