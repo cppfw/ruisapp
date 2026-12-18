@@ -105,6 +105,10 @@ void app_window::wl_surface_frame_done(
 	// only the fast buffer swap is left to do. This keeps the rendering synchronized
 	// with the main loop cycle and the updater.update() calls, so the main loop can not
 	// run as a busy loop while there are active updateables.
+	// A frame callback is requested only after the render loop has rendered a frame (see
+	// application_glue::render()), so the swap below commits a buffer, which means that the
+	// surface is mapped from this point on (see app_window::buffer_committed).
+	win.buffer_committed = true;
 	win.swap_frame_buffers();
 }
 

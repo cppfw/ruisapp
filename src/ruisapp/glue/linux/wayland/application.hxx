@@ -127,6 +127,20 @@ public:
 		return this->frame_callback != nullptr;
 	}
 
+	/**
+	 * @brief Whether a buffer has been committed to the window's surface at least once.
+	 *
+	 * A Wayland surface is mapped only after a buffer has been committed to it, so the configure
+	 * event handler has to commit a buffer - but only the initial one, because committing a buffer
+	 * which was not rendered into presents an empty or stale frame (see the note in
+	 * xdg_surface_configure). This flag tells the configure handler whether the initial buffer has
+	 * been committed yet.
+	 *
+	 * Set by the configure handler which commits the buffer, and by the frame callback handler
+	 * app_window::wl_surface_frame_done(), which presents the frames rendered by the render loop.
+	 */
+	bool buffer_committed = false;
+
 private:
 	wl_callback* frame_callback = nullptr;
 
