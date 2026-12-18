@@ -77,7 +77,7 @@ ruis::vec2 touch_to_gui_pos(CGPoint p)
 		return {};
 	}
 
-	float scale = [UIScreen mainScreen].scale;
+	float scale = get_screen().scale;
 
 	auto content_rect = win->ruis_native_window.get().get_content_rect();
 
@@ -106,7 +106,7 @@ ruis::vec2 touch_to_gui_pos(CGPoint p)
 	}
 
 	self->metalLayer = (CAMetalLayer*)self.layer;
-	self->metalLayer.contentsScale = [[UIScreen mainScreen] scale];
+	self->metalLayer.contentsScale = get_screen().scale;
 	self->metalLayer.frame = self.bounds;
 
 	return self;
@@ -149,7 +149,7 @@ ruis::vec2 touch_to_gui_pos(CGPoint p)
 
 - (void)loadView
 {
-	MetalView* view = [[MetalView alloc] initWithFrame:[UIScreen mainScreen].bounds];
+	MetalView* view = [[MetalView alloc] initWithFrame:get_screen().bounds];
 	self.view = view;
 	self->metalLayer = view->metalLayer;
 }
@@ -263,7 +263,15 @@ native_window::ios_metal_view_controller_wrapper::~ios_metal_view_controller_wra
 
 native_window::ios_window_wrapper::ios_window_wrapper(ios_metal_view_controller_wrapper& ios_view_controller) :
 	window([&]() {
-		auto* win = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
+		auto* scene = get_window_scene();
+
+		if (scene == nil) {
+			throw std::runtime_error("failed to find a window scene to create the window for");
+		}
+
+		// the window is created for the scene, so its screen is derived from the scene
+		// automatically; the UIWindow.screen setter must not be used (deprecated since iOS 13.0)
+		auto* win = [[UIWindow alloc] initWithWindowScene:scene];
 
 		if (!win) {
 			throw std::runtime_error("failed to create a UIWindow");
@@ -273,11 +281,6 @@ native_window::ios_window_wrapper::ios_window_wrapper(ios_metal_view_controller_
 			[win release];
 		});
 
-	// here in Objective-C the . operator invokes getter/setter
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-		win.screen = [UIScreen mainScreen];
-#pragma clang diagnostic pop
 		win.rootViewController = ios_view_controller.view_controller;
 
 		[win makeKeyAndVisible];
@@ -320,7 +323,6 @@ void native_window::bind_rendering_context()
 void native_window::set_fullscreen_internal(bool enable)
 {
 	// TODO: is needed?
-	// float scale = [[UIScreen mainScreen] scale];
 
 	using std::round;
 
@@ -349,7 +351,7 @@ r4::vector2<unsigned> native_window::get_dims() const noexcept
 {
 	UIWindow* w = this->ios_window.window;
 
-	float scale = [[UIScreen mainScreen] scale];
+	float scale = get_screen_scale(w);
 
 	return {
 		uint(round(w.frame.size.width * scale)), //
@@ -361,7 +363,7 @@ ruis::rect native_window::get_content_rect() const
 {
 	UIWindow* w = this->ios_window.window;
 
-	float scale = [[UIScreen mainScreen] scale];
+	float scale = get_screen_scale(w);
 
 	if (this->is_fullscreen()) {
 		return ruis::rect(

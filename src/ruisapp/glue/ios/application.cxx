@@ -39,7 +39,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 namespace {
 ruis::real get_dots_per_inch()
 {
-	float scale = [[UIScreen mainScreen] scale];
+	float scale = get_screen().scale;
 
 	ruis::real value;
 
@@ -62,7 +62,7 @@ ruis::real get_dots_per_inch()
 namespace {
 ruis::real get_dots_per_pp()
 {
-	float scale = [[UIScreen mainScreen] scale];
+	float scale = get_screen().scale;
 
 	return ruis::real(scale);
 }
