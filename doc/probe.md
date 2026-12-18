@@ -58,6 +58,13 @@ run { <command1> [ { <parameters> } ] <command2> ... }
   **children** (if any) are the parameters. Parameters are optional; at least
   one command is required.
 
+The client may send **several top-level blocks over a single connection**
+(pipelining). The server processes them **one at a time**: each `run{...}`
+block is executed and answered with its own `response{...}` block, and only
+then is the next block processed. Note that the `ruis_probe` client prints the
+**first** `response{...}` block it receives and then exits (closing the
+connection), so responses to later blocks may not be observed.
+
 ### Executing commands
 
 `probe_server::exec()` runs the commands one at a time:

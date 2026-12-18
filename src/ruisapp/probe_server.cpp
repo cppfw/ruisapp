@@ -228,8 +228,15 @@ class probe_server::connection_thread : public nitki::loop_thread
 	void handle_accept_socket_event();
 	void handle_connection_socket_event(const opros::event_info& ev);
 
-	// handles a chunk of data received from the connection
+	// handles a chunk of data received from the connection; feeds the data to
+	// the parser and processes at most one ready top-level node
 	void on_data_received(utki::span<const uint8_t> data);
+
+	// processes at most one top-level node (i.e. a `run{}` block) from the
+	// parser's ready list; further nodes are processed after the response for
+	// the current node has been sent back (see the send-completion path in
+	// handle_connection_socket_event())
+	void process_next_top_level_node();
 
 	// called (from on_data_received) when a top-level tml block
 	// (i.e. a `run{}` block) is fully received
@@ -311,6 +318,16 @@ probe_server::connection_thread::~connection_thread()
 
 void probe_server::connection_thread::push(tml::forest responses)
 {
+	// if the peer disconnected while the batch of commands was being executed
+	// (e.g. the probe client exited after receiving the previous response), the
+	// response cannot be sent anymore, so it is dropped instead of being sent to
+	// a dead connection; this races with on_disconnected(), which resets the
+	// state to LISTENING on the server thread while exec() runs on the main
+	// thread (the posted send lambda below guards on is_connected() as well)
+	if (!this->is_connected()) {
+		return;
+	}
+
 	// the state must be "waiting" (a batch of commands has been received and is
 	// being executed); change the state to "sending" here (on the calling
 	// thread) so that the server thread does not try to read from the
@@ -442,7 +459,17 @@ void probe_server::connection_thread::handle_connection_socket_event(const opros
 		std::array<uint8_t, receive_buffer_size> buf;
 
 		bool first_read = true;
-		while (size_t n = this->connection_socket.receive(utki::make_span(buf))) {
+		// the loop stops as soon as the state machine leaves the RECEIVING state
+		// (a top-level node has been processed and its response is being
+		// prepared); the data remaining in the socket is read on a later read
+		// event, after the response has been sent (the wait set is
+		// level-triggered, so a pending read event is not lost)
+		while (this->cur_state == state::receiving) {
+			const size_t n = this->connection_socket.receive(utki::make_span(buf));
+			if (n == 0) {
+				break;
+			}
+
 			first_read = false;
 			this->on_data_received(utki::make_span(buf.data(), n));
 		}
@@ -488,6 +515,13 @@ void probe_server::connection_thread::handle_connection_socket_event(const opros
 			// received data
 			this->set_conn_write_mode(false);
 			this->cur_state = state::receiving;
+
+			// the peer may have sent more top-level nodes while this connection
+			// was busy executing the previous batch of commands; those nodes have
+			// been buffered by the parser, process them now that the state machine
+			// is back to the RECEIVING state (each of them is answered with its
+			// own response, one node per connection cycle)
+			this->process_next_top_level_node();
 		}
 	}
 }
@@ -495,13 +529,25 @@ void probe_server::connection_thread::handle_connection_socket_event(const opros
 void probe_server::connection_thread::on_data_received(utki::span<const uint8_t> data)
 {
 	this->run_parser.feed(data);
+	this->process_next_top_level_node();
+}
 
-	// check if any top-level nodes are ready and process them one by one
-	while (!this->run_parser.ready_top_level_nodes.empty()) {
-		auto node = std::move(this->run_parser.ready_top_level_nodes.front());
-		this->on_top_level_node_parsed(std::move(node));
-		this->run_parser.ready_top_level_nodes.pop_front();
+void probe_server::connection_thread::process_next_top_level_node()
+{
+	// only one top-level node is processed per connection cycle: the state
+	// machine suspends parsing and command execution until the response for the
+	// processed node has been sent back to the connection (see
+	// on_top_level_node_parsed()); any further nodes buffered by the parser are
+	// processed after that response has been sent, so that the main loop never
+	// has to execute two batches of commands for the same connection
+	// concurrently
+	if (this->run_parser.ready_top_level_nodes.empty()) {
+		return;
 	}
+
+	auto node = std::move(this->run_parser.ready_top_level_nodes.front());
+	this->run_parser.ready_top_level_nodes.pop_front();
+	this->on_top_level_node_parsed(std::move(node));
 }
 
 void probe_server::connection_thread::on_top_level_node_parsed(tml::tree node)
