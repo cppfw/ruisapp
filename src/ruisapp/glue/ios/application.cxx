@@ -21,6 +21,8 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #include "application.hxx"
 
+#include <cstdlib>
+
 #include <fsif/native_file.hpp>
 #include <fsif/root_dir.hpp>
 
@@ -70,8 +72,36 @@ ruis::real get_dots_per_pp()
 
 namespace {
 #ifdef RUISAPP_RENDER_VULKAN
+void setup_icd_env()
+{
+	// The Vulkan loader only finds implementations through ICD manifests or
+	// VK_ICD_FILENAMES / VK_DRIVER_FILES, and iOS has no system-wide Vulkan
+	// installation. The build embeds a MoltenVK.framework slice plus an ICD
+	// manifest into the app bundle (see the ruisapp_bundle_moltenvk CMake
+	// function); point the loader at the manifest, unless the environment
+	// already specifies the implementation. Note the loader treats the env var
+	// entries as manifest files or directories to search, not as libraries.
+	if (getenv("VK_DRIVER_FILES") != nullptr || getenv("VK_ICD_FILENAMES") != nullptr) {
+		return;
+	}
+
+	NSString* manifest =
+		[[NSBundle mainBundle].bundlePath stringByAppendingPathComponent:@"vulkan/icd.d/MoltenVK.json"];
+
+	if (![[NSFileManager defaultManager] fileExistsAtPath:manifest]) {
+		return;
+	}
+
+	utki::log_debug([&](auto& o) {
+		o << "vk icd manifest = " << manifest.UTF8String << std::endl;
+	});
+
+	setenv("VK_ICD_FILENAMES", manifest.UTF8String, 0);
+}
+
 utki::shared_ref<ruis::render::vulkan::device> make_device()
 {
+	setup_icd_env();
 	// VK_EXT_metal_surface is the Apple-platform Vulkan surface extension
 	// (implemented by MoltenVK); it creates the surface from a CAMetalLayer.
 	// MoltenVK implements only the Vulkan portability subset, so the instance must
