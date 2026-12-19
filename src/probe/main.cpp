@@ -22,10 +22,13 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 /**
  * @brief ruis_probe - a command line client for the ruisapp probe server.
  *
- * Reads a tml document (expected to be a `run{...}` block) from stdin or from
- * a file, sends it to a running ruisapp application with the probe server
- * enabled (see ruisapp/probe_server.hpp), and prints the received
- * `response{...}` tml document back to stdout.
+ * Reads a tml document from stdin or from a file and sends it to a running
+ * ruisapp application with the probe server enabled (see ruisapp/probe_server.hpp).
+ *
+ * The document may contain several top-level `run{...}` blocks. Each block is
+ * sent separately: the client waits for the response to a block before sending
+ * the next one, and all received `response{...}` tml documents are printed back
+ * to stdout (one after another), after which the client exits.
  */
 
 #include <array>
@@ -460,7 +463,7 @@ int run(int argc, const char* const* argv)
 
 		if (s.help) {
 			std::cout << "Usage: ruis_probe [OPTIONS] [ADDRESS]" << std::endl << std::endl;
-			std::cout << "Send a tml document to the ruisapp probe server and print the response back." << std::endl
+			std::cout << "Send a tml document to the ruisapp probe server and print the responses back." << std::endl
 					  << std::endl;
 			std::cout << "ADDRESS: the server address as IP or IP:port (default: " << default_probe_ip << ":"
 					  << default_probe_port << ")." << std::endl;
@@ -493,6 +496,19 @@ int run(int argc, const char* const* argv)
 			throw std::invalid_argument("no input given, pipe a tml document to stdin or use -i/--input");
 		}
 
+		// Parse the input into top-level nodes. The document may contain several
+		// run{} blocks; they are sent one by one, waiting for the response to each
+		// block before sending the next one (this is the probe protocol contract,
+		// see doc/probe.md).
+		const tml::forest input_nodes = tml::read(input);
+
+		// only run{} blocks are allowed at the top level
+		for (const auto& node : input_nodes) {
+			if (node.value != "run") {
+				throw std::invalid_argument("expected a run{} block at the top level, got: " + node.value.string);
+			}
+		}
+
 		// the setka sockets library initialization guard must be alive for the
 		// whole lifetime of the sockets
 		const std::shared_ptr<utki::destructable> setka_init_guard = setka::get_init_guard_reference();
@@ -502,12 +518,16 @@ int run(int argc, const char* const* argv)
 		opros::wait_set ws(1);
 
 		try {
-			send_all(sock, ws, input, s.timeout);
+			for (const auto& node : input_nodes) {
+				// send one block and wait for its response before sending the next one
+				const std::string block = tml::to_string(node);
+				send_all(sock, ws, block, s.timeout);
 
-			const tml::tree response = receive_response(sock, ws, s.timeout);
+				const tml::tree response = receive_response(sock, ws, s.timeout);
 
-			// print the response back to stdout as-is
-			std::cout << tml::to_string(response) << std::endl;
+				// print the response back to stdout as-is
+				std::cout << tml::to_string(response) << std::endl;
+			}
 		} catch (...) {
 			// make sure the wait set is empty in case of an error, otherwise the
 			// wait set destructor will trigger an assert

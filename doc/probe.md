@@ -58,6 +58,13 @@ run { <command1> [ { <parameters> } ] <command2> ... }
   **children** (if any) are the parameters. Parameters are optional; at least
   one command is required.
 
+The client may send **several top-level blocks over a single connection**
+(pipelining). The server processes them **one at a time**: each `run{...}`
+block is executed and answered with its own `response{...}` block, and only
+then is the next block processed. The `ruis_probe` client itself does not
+pipeline: it sends one block at a time, waits for the response to each block,
+and prints all responses in order before exiting.
+
 ### Executing commands
 
 `probe_server::exec()` runs the commands one at a time:
@@ -260,10 +267,12 @@ disabling its use.
 ## Sending commands from the command line: `ruis_probe`
 
 The **`ruis_probe`** command line tool (shipped in the `libruisapp-dev` package
-on Debian) is a client for the probe server. It reads a tml document (expected
-to be a `run{...}` block) from stdin or from a file, sends it to a running
-application with the probe server enabled, and prints the received
-`response{...}` tml document back to stdout.
+on Debian) is a client for the probe server. It reads a tml document from stdin
+or from a file and sends it to a running application with the probe server
+enabled. The document may contain several top-level `run{...}` blocks: each
+block is sent separately, the client waits for the response to a block before
+sending the next one, and all received `response{...}` tml documents are
+printed back to stdout (one after another), after which the client exits.
 
 ```
 ruis_probe [OPTIONS] [ADDRESS]
@@ -288,6 +297,9 @@ Examples:
 ```sh
 # send a command to the default address, response printed to stdout:
 echo 'run{close{}}' | ruis_probe
+
+# send several blocks one by one; every response is printed:
+printf 'run{get_windows}run{get_windows}' | ruis_probe
 
 # read the commands from a file and connect to a remote host:
 ruis_probe 192.168.1.50:12555 -i probe.tml
