@@ -26,6 +26,8 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include <fsif/native_file.hpp>
 #include <fsif/root_dir.hpp>
 
+#include "ios_screen.hxx"
+
 #ifdef RUISAPP_RENDER_METAL
 #	include <ruis/render/metal/context.hpp>
 #	include <ruis/render/metal/factory.hpp>

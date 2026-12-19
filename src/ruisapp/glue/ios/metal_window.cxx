@@ -22,6 +22,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include "metal_window.hxx"
 
 #include "application.hxx"
+#include "ios_screen.hxx"
 
 namespace {
 void handle_mouse_button(
