@@ -22,6 +22,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include "opengl_window.hxx"
 
 #include "application.hxx"
+#include "ios_screen.hxx"
 
 namespace {
 void handle_mouse_button(
@@ -77,7 +78,7 @@ ruis::vec2 touch_to_gui_pos(CGPoint p)
 		return {};
 	}
 
-	float scale = [UIScreen mainScreen].scale;
+	float scale = get_screen().scale;
 
 	auto content_rect = win->ruis_native_window.get().get_content_rect();
 
@@ -300,7 +301,15 @@ native_window::ios_view_controller_wrapper::~ios_view_controller_wrapper()
 
 native_window::ios_window_wrapper::ios_window_wrapper(ios_view_controller_wrapper& ios_view_controller) :
 	window([&]() {
-		auto* win = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
+		auto* scene = get_window_scene();
+
+		if (scene == nil) {
+			throw std::runtime_error("failed to find a window scene to create the window for");
+		}
+
+		// the window is created for the scene, so its screen is derived from the scene
+		// automatically; the UIWindow.screen setter must not be used (deprecated since iOS 13.0)
+		auto* win = [[UIWindow alloc] initWithWindowScene:scene];
 
 		if (!win) {
 			throw std::runtime_error("failed to create a UIWindow");
@@ -311,7 +320,6 @@ native_window::ios_window_wrapper::ios_window_wrapper(ios_view_controller_wrappe
 		});
 
 		// here in Objective-C the . operator invokes getter/setter
-		win.screen = [UIScreen mainScreen];
 		win.backgroundColor = [UIColor redColor];
 		win.rootViewController = ios_view_controller.view_controller;
 
@@ -359,7 +367,6 @@ void native_window::bind_rendering_context()
 void native_window::set_fullscreen_internal(bool enable)
 {
 	// TODO: is needed?
-	// float scale = [[UIScreen mainScreen] scale];
 
 	if (enable) {
 		if ([[[UIDevice currentDevice] systemVersion] floatValue] >= 7.0f) {
@@ -386,7 +393,7 @@ r4::vector2<unsigned> native_window::get_dims() const noexcept
 {
 	UIWindow* w = this->ios_window.window;
 
-	float scale = [[UIScreen mainScreen] scale];
+	float scale = get_screen_scale(w);
 
 	return {
 		uint(round(w.frame.size.width * scale)), //
@@ -398,7 +405,7 @@ ruis::rect native_window::get_content_rect() const
 {
 	UIWindow* w = this->ios_window.window;
 
-	float scale = [[UIScreen mainScreen] scale];
+	float scale = get_screen_scale(w);
 
 	if (this->is_fullscreen()) {
 		return ruis::rect(

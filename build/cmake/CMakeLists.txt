@@ -294,9 +294,6 @@ else()
                     "-framework Metal"
                     "-framework MetalKit"
             )
-
-            # TODO: some stuff (e.g. UIScreen mainScreen) is deprecated on iOS, so suppress the warnings for now. Need to use new APIs eventually.
-            target_compile_options(${PROJECT_NAME}-metal PRIVATE -Wno-deprecated-declarations)
         endif()
     endif()
 
@@ -377,9 +374,6 @@ else()
                         "-framework Metal"
                         "-framework QuartzCore"
                 )
-
-                # TODO: some stuff (e.g. UIScreen mainScreen) is deprecated on iOS, so suppress the warnings for now. Need to use new APIs eventually.
-                target_compile_options(${PROJECT_NAME}-vulkan PRIVATE -Wno-deprecated-declarations)
             else()
                 # link the Cocoa and Metal frameworks (macOS; the vulkan glue uses CAMetalLayer;
                 # the Vulkan loader and the MoltenVK ICD are provided at runtime)
@@ -593,6 +587,96 @@ else()
     endif()
 
     if(ruisapp_build_vulkan_variant)
+        # On iOS there is no system-wide Vulkan installation: the Vulkan loader
+        # only finds implementations through ICD manifests or
+        # VK_ICD_FILENAMES / VK_DRIVER_FILES. MoltenVK provides the Vulkan
+        # implementation (over Metal), so the matching MoltenVK.framework slice
+        # is embedded into the app bundle and pointed at via VK_ICD_FILENAMES
+        # by the glue (see application.cxx).
+        function(ruisapp_bundle_moltenvk target)
+            set(moltenvk_dir ${CMAKE_BINARY_DIR}/_moltenvk)
+            set(moltenvk_archive ${moltenvk_dir}/MoltenVK-all.tar)
+
+            if(NOT EXISTS ${moltenvk_archive})
+                file(MAKE_DIRECTORY ${moltenvk_dir})
+                file(DOWNLOAD
+                    https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-all.tar
+                    ${moltenvk_archive}
+                    TLS_VERIFY ON
+                    STATUS moltenvk_download_status
+                    EXPECTED_HASH
+                        SHA256=562a15a29bc358446a56a4091c5f7e08f604184187c1d34f712148b61ef17276
+                )
+                list(GET moltenvk_download_status 0 moltenvk_download_result)
+                if(NOT moltenvk_download_result EQUAL 0)
+                    message(FATAL_ERROR "failed to download MoltenVK archive: ${moltenvk_download_status}")
+                endif()
+            endif()
+
+            # The ios build presets cross-build with `xcodebuild -sdk
+            # iphonesimulator` (build-time nativeToolOptions), so
+            # CMAKE_OSX_SYSROOT does not distinguish simulator from device
+            # builds; the slice is selected explicitly instead. The simulator
+            # slice is the default; pass -DRUISAPP_MOLTENVK_SLICE=ios-arm64
+            # for device builds.
+            set(RUISAPP_MOLTENVK_SLICE "ios-arm64_x86_64-simulator" CACHE STRING "MoltenVK xcframework slice to embed in the ios app bundle")
+            if(NOT RUISAPP_MOLTENVK_SLICE MATCHES "^(ios-arm64_x86_64-simulator|ios-arm64)$")
+                message(FATAL_ERROR "invalid RUISAPP_MOLTENVK_SLICE: ${RUISAPP_MOLTENVK_SLICE}")
+            endif()
+
+            set(moltenvk_slice ${RUISAPP_MOLTENVK_SLICE})
+            set(moltenvk_framework
+                ${moltenvk_dir}/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/${moltenvk_slice}/MoltenVK.framework
+            )
+            if(NOT EXISTS ${moltenvk_framework}/MoltenVK)
+                # extract only the needed slice, the archive contains all platforms
+                execute_process(
+                    COMMAND ${CMAKE_COMMAND} -E chdir ${moltenvk_dir}
+                        tar -xf ${moltenvk_archive}
+                        MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/${moltenvk_slice}
+                    RESULT_VARIABLE moltenvk_extract_result
+                )
+                if(NOT moltenvk_extract_result EQUAL 0)
+                    message(FATAL_ERROR "failed to extract MoltenVK ${moltenvk_slice} slice from ${moltenvk_archive}")
+                endif()
+            endif()
+            if(NOT EXISTS ${moltenvk_framework}/MoltenVK)
+                message(FATAL_ERROR "moltenvk: ${moltenvk_slice} framework not found at ${moltenvk_framework}")
+            endif()
+
+            # The Vulkan loader discovers implementations through ICD manifests
+            # (json), never through bare library paths, so ship a manifest next
+            # to the framework; the relative library path is resolved by the
+            # loader against the manifest's own directory. The loader skips
+            # manifests without an 'api_version', so pin the Vulkan version
+            # reported by the MoltenVK release above.
+            set(moltenvk_icd_manifest ${CMAKE_CURRENT_BINARY_DIR}/MoltenVK_icd.json)
+            file(WRITE ${moltenvk_icd_manifest}
+                "{\n"
+                "    \"file_format_version\": \"1.0.0\",\n"
+                "    \"ICD\": {\n"
+                "        \"library_path\": \"../../Frameworks/MoltenVK.framework/MoltenVK\",\n"
+                "        \"api_version\": \"1.4.357\"\n"
+                "    }\n"
+                "}\n"
+            )
+
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_directory
+                    ${moltenvk_framework}
+                    $<TARGET_BUNDLE_DIR:${target}>/Frameworks/MoltenVK.framework
+                COMMAND ${CMAKE_COMMAND} -E make_directory
+                    $<TARGET_BUNDLE_DIR:${target}>/vulkan/icd.d
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    ${moltenvk_icd_manifest}
+                    $<TARGET_BUNDLE_DIR:${target}>/vulkan/icd.d/MoltenVK.json
+                # the copied dylib must be signed, otherwise the loader refuses
+                # to dlopen it into the (ad-hoc signed) app process
+                COMMAND codesign --force --sign -
+                    $<TARGET_BUNDLE_DIR:${target}>/Frameworks/MoltenVK.framework
+            )
+        endfunction()
+
         myci_declare_application(${PROJECT_NAME}-vulkan-test
             GUI
             SOURCES
@@ -616,6 +700,8 @@ else()
                 set_target_properties(${PROJECT_NAME}-vulkan-test PROPERTIES
                     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios_info.plist.in"
                 )
+
+                ruisapp_bundle_moltenvk(${PROJECT_NAME}-vulkan-test)
             endif()
         endif()
     endif()
