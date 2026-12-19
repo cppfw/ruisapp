@@ -294,26 +294,6 @@ std::string read_input(const settings& s)
 }
 
 /**
- * @brief Check whether a parsed tml top-level node value is empty or consists
- * of whitespace only.
- *
- * Text/whitespace top-level nodes carry no command; they are skipped when the
- * input blocks are sent one by one.
- */
-bool is_whitespace(const tml::leaf& value)
-{
-	const auto& str = value.string;
-
-	for (char c : str) {
-		if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\v' && c != '\f') {
-			return false;
-		}
-	}
-
-	return true;
-}
-
-/**
  * @brief Wait for an event on the wait set respecting the timeout.
  * @param ws - the wait set to wait on.
  * @param timeout - the timeout in seconds, in case no timeout is given
@@ -519,20 +499,14 @@ int run(int argc, const char* const* argv)
 		// Parse the input into top-level nodes. The document may contain several
 		// run{} blocks; they are sent one by one, waiting for the response to each
 		// block before sending the next one (this is the probe protocol contract,
-		// see doc/probe.md). Text/whitespace nodes between the blocks carry no
-		// command and are skipped.
+		// see doc/probe.md).
 		const tml::forest input_nodes = tml::read(input);
 
-		bool has_command = false;
+		// only run{} blocks are allowed at the top level
 		for (const auto& node : input_nodes) {
-			if (!is_whitespace(node.value)) {
-				has_command = true;
-				break;
+			if (node.value != "run") {
+				throw std::invalid_argument("expected a run{} block at the top level, got: " + node.value.string);
 			}
-		}
-
-		if (!has_command) {
-			throw std::invalid_argument("no input given, pipe a tml document to stdin or use -i/--input");
 		}
 
 		// the setka sockets library initialization guard must be alive for the
@@ -545,11 +519,6 @@ int run(int argc, const char* const* argv)
 
 		try {
 			for (const auto& node : input_nodes) {
-				// skip text/whitespace nodes between the blocks - they are not commands
-				if (is_whitespace(node.value)) {
-					continue;
-				}
-
 				// send one block and wait for its response before sending the next one
 				const std::string block = tml::to_string(node);
 				send_all(sock, ws, block, s.timeout);
