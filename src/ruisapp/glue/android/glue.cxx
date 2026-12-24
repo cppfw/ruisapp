@@ -549,6 +549,14 @@ void on_native_window_created(
 	// The android window was just initially created or was re-created after moving the app
 	// from background to foreground. In any case we just need to create EGL surface for the new android window.
 	glue.create_window_surface(*window);
+
+	// The newly created surface is blank, so the whole GUI must be rendered into it,
+	// even if nothing in the GUI tree has changed since the last frame.
+	// Otherwise the app, which does not change its GUI frequently, would keep showing
+	// the blank surface after returning from the background.
+	if (auto win = glue.get_window()) {
+		win->gui.set_dirty();
+	}
 }
 
 void on_native_window_resized(
@@ -563,6 +571,7 @@ void on_native_window_resized(
 	utki::assert(window, SL);
 
 	auto& glob = get_glob();
+	auto& glue = get_glue();
 
 	// save window dimensions
 	glob.cur_window_dims.x() = ruis::real(ANativeWindow_getWidth(window));
@@ -573,6 +582,13 @@ void on_native_window_resized(
 		glob.cur_window_dims,
 		'\n'
 	);
+
+	// the window was resized without the EGL surface being re-created (e.g. on rotation),
+	// so make sure the surface buffer geometry follows the new window dimensions,
+	// otherwise the GL viewport computed from the surface dimensions would be wrong.
+	if (auto win = glue.get_window()) {
+		win->ruis_native_window.get().update_surface_dims();
+	}
 
 	// expecting that on_content_rect_changed() will be called right after
 	// and it will update the GL viewport
