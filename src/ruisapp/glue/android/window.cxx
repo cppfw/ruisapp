@@ -112,6 +112,8 @@ void native_window::create_surface(ANativeWindow& android_window)
 		format
 	);
 
+	this->android_window = &android_window;
+
 	this->egl_surface.emplace(
 		this->egl_display, //
 		this->egl_config,
@@ -127,6 +129,8 @@ void native_window::create_surface(ANativeWindow& android_window)
 
 void native_window::destroy_surface()
 {
+	this->android_window = nullptr;
+
 	bool context_was_bound = eglGetCurrentContext() == this->egl_context.context;
 
 	// according to
@@ -140,6 +144,44 @@ void native_window::destroy_surface()
 		// if there are any rendering contexts exist then there should always be one of them bound.
 		this->bind_rendering_context();
 	}
+}
+
+void native_window::update_surface_dims()
+{
+	if (!this->egl_surface.has_value() || !this->android_window) {
+		return;
+	}
+
+	const auto window_dims = r4::vector2<unsigned>(
+		unsigned(ANativeWindow_getWidth(this->android_window)), //
+		unsigned(ANativeWindow_getHeight(this->android_window))
+	);
+
+	if (this->egl_surface.value().get_dims() == window_dims) {
+		return;
+	}
+
+	// the EGL surface dimensions no longer match the window dimensions (e.g. after a
+	// rotation without the surface being re-created), so re-configure the window buffer
+	// geometry explicitly to the new dimensions; ANativeWindow_setBuffersGeometry() with
+	// 0x0 dims does not track subsequent window resizes.
+	EGLint format;
+	if (eglGetConfigAttrib(
+			this->egl_display.display, //
+			this->egl_config.config, //
+			EGL_NATIVE_VISUAL_ID, //
+			&format
+		) == EGL_FALSE)
+	{
+		throw std::runtime_error("eglGetConfigAttrib() failed");
+	}
+
+	ANativeWindow_setBuffersGeometry(
+		this->android_window, //
+		int(window_dims.x()), //
+		int(window_dims.y()), //
+		format
+	);
 }
 
 r4::vector2<unsigned> native_window::get_dims() const noexcept

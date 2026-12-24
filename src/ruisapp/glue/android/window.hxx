@@ -21,6 +21,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #pragma once
 
+#include <android/native_window.h>
 #include <ruis/render/native_window.hpp>
 
 #include "../../window.hpp"
@@ -40,6 +41,11 @@ class native_window : public ruis::render::native_window
 
 	std::optional<egl_pbuffer_surface_wrapper> egl_dummy_surface;
 
+	// The android window the EGL surface is currently bound to, set by create_surface()
+	// and cleared by destroy_surface(). Needed to re-configure the window buffer geometry
+	// when the window is resized without the surface being re-created.
+	ANativeWindow* android_window = nullptr;
+
 public:
 	native_window(
 		const utki::version_duplet& gl_version, //
@@ -52,6 +58,13 @@ public:
 
 	void create_surface(ANativeWindow& android_window);
 	void destroy_surface();
+
+	// Re-configures the android window buffer geometry to match the window's current
+	// dimensions if they no longer match the EGL surface dimensions. Needed because
+	// ANativeWindow_setBuffersGeometry(w, 0, h, ...) does not track subsequent window
+	// resizes, so without this the surface (and hence the GL viewport computed from it)
+	// would keep the stale dimensions after a rotation.
+	void update_surface_dims();
 
 	r4::vector2<unsigned> get_dims() const noexcept override;
 
