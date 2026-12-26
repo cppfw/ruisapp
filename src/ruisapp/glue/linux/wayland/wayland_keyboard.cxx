@@ -155,7 +155,7 @@ void wayland_keyboard_wrapper::wl_keyboard_key(
 
 		constexpr auto wayland_linux_keycode_offset = 8;
 		const uint32_t keycode = key + wayland_linux_keycode_offset;
-		ASSERT(self.xkb.state)
+		utki::assert(self.xkb.state, SL);
 
 		xkb_state_key_get_utf8(
 			self.xkb.state, //
