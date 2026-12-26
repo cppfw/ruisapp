@@ -419,8 +419,13 @@ void handle_input_events()
 		}
 	}
 
-	glue.render();
-
+	// Do NOT call glue.render() here. Rendering on every input batch performs an extra
+	// eglSwapBuffers() that blocks on vsync, which desynchronizes the vsync-paced render
+	// loop and drops the frame rate during continuous touch input (e.g. dragging a finger).
+	// The input's effect is still presented promptly: poking main_loop_event_fd below makes
+	// the looper run a main-loop cycle (on_loop + update + render) right after this batch,
+	// presenting at the next vsync - the same latency the immediate render would have had,
+	// but without the extra off-pacing swap.
 	glob.main_loop_event_fd.set();
 }
 } // namespace
