@@ -110,38 +110,21 @@ void handle_character_input(
 	app_window& w
 )
 {
-	class macos_input_string_provider : public ruis::gui::input_string_provider
-	{
-		const NSString* nsStr;
-
-	public:
-		macos_input_string_provider(const NSString* nsStr = nullptr) :
-			nsStr(nsStr)
-		{}
-
-		std::u32string get() const override
-		{
-			if (!this->nsStr) {
-				return std::u32string();
-			}
-
-			NSUInteger len = [this->nsStr length];
-
-			std::u32string ret(len, 0);
-			for (unsigned i = 0; i != len; ++i) {
-				ret[i] = [this->nsStr characterAtIndex:i];
-			}
-
-			return ret;
-		}
-	};
-
 	const void* nsstring = [e characters];
 
-	w.gui.send_character_input(
-		macos_input_string_provider(static_cast<const NSString*>(nsstring)), //
-		key
-	);
+	std::u32string str;
+	if (nsstring) {
+		auto* nsStr = static_cast<const NSString*>(nsstring);
+
+		const NSUInteger len = [nsStr length];
+
+		str.resize(len);
+		for (unsigned i = 0; i != len; ++i) {
+			str[i] = [nsStr characterAtIndex:i];
+		}
+	}
+
+	w.gui.send_character_input(str, key);
 }
 } // namespace
 

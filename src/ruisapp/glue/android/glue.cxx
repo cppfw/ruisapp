@@ -19,6 +19,8 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 /* ================ LICENSE END ================ */
 
+#include <string>
+
 #include <utki/unicode.hpp>
 
 #include "application.hxx"
@@ -34,36 +36,30 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include "window.cxx"
 
 namespace {
-class key_event_to_input_string_resolver : public ruis::gui::input_string_provider
+
+// resolves the unicode character produced by a key event, returns empty string if the key
+// did not produce any unicode character
+std::u32string resolve_key_unicode(
+	int32_t kc, // key code
+	int32_t ms, // meta state
+	int32_t di // device id
+)
 {
-public:
-	int32_t kc; // key code
-	int32_t ms; // meta state
-	int32_t di; // device id
+	auto& glob = get_glob();
 
-	std::u32string get() const
-	{
-		auto& glob = get_glob();
+	const char32_t res = glob.java_functions.resolve_key_unicode(
+		di, //
+		ms,
+		kc
+	);
 
-		//		utki::log_debug([&](auto&o){o << "key_event_to_unicode_resolver::Resolve():
-		// this->kc = " << this->kc << std::endl;});
-		char32_t res = glob.java_functions.resolve_key_unicode(
-			this->di, //
-			this->ms,
-			this->kc
-		);
-
-		// 0 means that key did not produce any unicode character
-		if (res == 0) {
-			utki::log_debug([](auto& o) {
-				o << "key did not produce any unicode character, returning empty string" << std::endl;
-			});
-			return std::u32string();
-		}
-
-		return std::u32string(&res, 1);
+	// 0 means that key did not produce any unicode character
+	if (res == 0) {
+		return std::u32string();
 	}
-};
+
+	return std::u32string(&res, 1);
+}
 
 ruis::key get_key_from_key_event(AInputEvent& event) noexcept
 {
@@ -71,15 +67,6 @@ ruis::key get_key_from_key_event(AInputEvent& event) noexcept
 	utki::assert(kc < key_code_map.size(), SL);
 	return key_code_map[kc];
 }
-
-struct input_string_provider : public ruis::gui::input_string_provider {
-	std::u32string chars;
-
-	std::u32string get() const override
-	{
-		return std::move(this->chars);
-	}
-};
 
 } // namespace
 
@@ -118,16 +105,12 @@ JNIEXPORT void JNICALL Java_io_github_cppfw_ruisapp_RuisappActivity_handleCharac
 		utf32.push_back(i.character());
 	}
 
-	input_string_provider provider;
-	provider.chars = std::u32string(utf32.data(), utf32.size());
-
-	//    utki::log_debug([&](auto&o){o << "handleCharacterStringInput(): provider.chars = "
-	//    << provider.chars << std::endl;});
+	const std::u32string chars_str(utf32.data(), utf32.size());
 
 	auto& glue = get_glue();
 
 	if (auto win = glue.get_window()) {
-		win->gui.send_character_input(provider, ruis::key::unknown);
+		win->gui.send_character_input(chars_str, ruis::key::unknown);
 	}
 }
 
@@ -201,8 +184,6 @@ void handle_input_events()
 	utki::assert(glob.input_queue, SL);
 
 	auto& glue = get_glue();
-
-	key_event_to_input_string_resolver key_input_string_resolver;
 
 	auto* win = glue.get_window();
 
@@ -362,14 +343,6 @@ void handle_input_events()
 					utki::assert(event, SL);
 					ruis::key key = get_key_from_key_event(*event);
 
-					key_input_string_resolver.kc = AKeyEvent_getKeyCode(event);
-					key_input_string_resolver.ms = AKeyEvent_getMetaState(event);
-					key_input_string_resolver.di = AInputEvent_getDeviceId(event);
-
-					// utki::log_debug([&](auto&o){o << "AINPUT_EVENT_TYPE_KEY:
-					// key_input_string_resolver.kc = " << key_input_string_resolver.kc <<
-					// std::endl;});
-
 					switch (event_action) {
 						case AKEY_EVENT_ACTION_DOWN:
 							// utki::log_debug([&](auto&o){o << "AKEY_EVENT_ACTION_DOWN, count = " <<
@@ -385,10 +358,16 @@ void handle_input_events()
 								);
 							}
 
-							win->gui.send_character_input(
-								key_input_string_resolver, //
-								key
-							);
+							{
+								// resolve the unicode character produced by this key event
+								const std::u32string str = resolve_key_unicode(
+									AKeyEvent_getKeyCode(event), //
+									AKeyEvent_getMetaState(event),
+									AInputEvent_getDeviceId(event)
+								);
+
+								win->gui.send_character_input(str, key);
+							}
 							break;
 						case AKEY_EVENT_ACTION_UP:
 							// utki::log_debug([&](auto&o){o << "AKEY_EVENT_ACTION_UP" << std::endl;});

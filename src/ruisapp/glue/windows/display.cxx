@@ -22,6 +22,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 #include "display.hxx"
 
 #include <stdexcept>
+#include <string>
 
 #include <ruis/widget/widget.hpp>
 #include <utki/debug.hpp>
@@ -31,27 +32,6 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 #include "application.hxx"
 #include "key_code_map.hxx"
-
-namespace {
-class windows_input_string_provider : public ruis::gui::input_string_provider
-{
-	char32_t c;
-
-public:
-	windows_input_string_provider(char32_t unicode_char = 0) :
-		c(unicode_char)
-	{}
-
-	std::u32string get() const override
-	{
-		if (this->c == 0) {
-			return {};
-		}
-
-		return {&this->c, 1};
-	}
-};
-} // namespace
 
 namespace {
 // The reference DPI corresponding to 100% scaling.
@@ -357,10 +337,9 @@ LRESULT CALLBACK window_procedure(
 						key
 					);
 				}
-				win.gui.send_character_input(
-					windows_input_string_provider(), //
-					key
-				);
+				// key down events carry no character information on Windows,
+				// the character comes via WM_CHAR
+				win.gui.send_character_input({}, key);
 				return 0;
 			}
 		case WM_KEYUP:
@@ -378,8 +357,11 @@ LRESULT CALLBACK window_procedure(
 				case U'\U0000000d': // Carriage return
 					break;
 				default:
-					win.gui.send_character_input(windows_input_string_provider(char32_t(w_param)), ruis::key::unknown);
-					break;
+					{
+						const std::u32string str{char32_t(w_param), 1};
+						win.gui.send_character_input(str, ruis::key::unknown);
+						break;
+					}
 			}
 			return 0;
 		case WM_PAINT:

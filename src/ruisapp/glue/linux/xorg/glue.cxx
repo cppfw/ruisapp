@@ -491,27 +491,6 @@ ruis::mouse_button button_number_to_enum(unsigned number)
 	}
 }
 
-class key_event_unicode_provider : public ruis::gui::input_string_provider
-{
-	const native_window_type& window;
-	// NOLINTNEXTLINE(clang-analyzer-webkit.NoUncountedMemberChecker, "false-positive")
-	XKeyEvent& event;
-
-public:
-	key_event_unicode_provider(
-		const native_window_type& window, //
-		XKeyEvent& event
-	) :
-		window(window),
-		event(event)
-	{}
-
-	std::u32string get() const override
-	{
-		return this->window.get_string(this->event);
-	}
-};
-
 } // namespace
 
 void application::quit() noexcept
@@ -701,13 +680,8 @@ int main(int argc, const char** argv)
 							key
 						);
 
-						key_event_unicode_provider string_provider(
-							w.ruis_native_window, //
-							event.xkey
-						);
-
 						w.gui.send_character_input(
-							string_provider, //
+							w.ruis_native_window.get().get_string(event.xkey), //
 							key
 						);
 					}
@@ -736,7 +710,7 @@ int main(int argc, const char** argv)
 							{
 								// key wasn't actually released
 								w.gui.send_character_input(
-									key_event_unicode_provider(w.ruis_native_window, nev.xkey), //
+									w.ruis_native_window.get().get_string(nev.xkey), //
 									key
 								);
 
