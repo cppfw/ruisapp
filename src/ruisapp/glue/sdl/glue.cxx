@@ -226,17 +226,9 @@ void main_loop_iteration(void* user_data)
 						);
 					}
 					if (e.type == SDL_KEYDOWN) {
-						struct sdl_dummy_input_string_provider : public ruis::gui::input_string_provider {
-							std::u32string get() const override
-							{
-								return {};
-							}
-						};
-
-						win.gui.send_character_input(
-							sdl_dummy_input_string_provider(), //
-							key
-						);
+						// key down events carry no character information in SDL,
+						// the text comes via SDL_TEXTINPUT
+						win.gui.send_character_input({}, key);
 					}
 				}
 				break;
@@ -260,26 +252,9 @@ void main_loop_iteration(void* user_data)
 
 					auto& win = *window;
 
-					struct sdl_input_string_provider : public ruis::gui::input_string_provider {
-						const char* text;
+					const std::u32string text = utki::to_utf32(&e.text.text[0]);
 
-						sdl_input_string_provider(const char* text) :
-							text(text)
-						{}
-
-						std::u32string get() const override
-						{
-							return utki::to_utf32(this->text);
-						}
-					} sdl_input_string_provider(
-						// save pointer to text, the ownership of text buffer is not taken!
-						&(e.text.text[0])
-					);
-
-					win.gui.send_character_input(
-						sdl_input_string_provider, //
-						ruis::key::unknown
-					);
+					win.gui.send_character_input(text, ruis::key::unknown);
 				}
 				break;
 			default:

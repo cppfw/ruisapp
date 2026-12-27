@@ -148,50 +148,25 @@ void wayland_keyboard_wrapper::wl_keyboard_key(
 		ruis_key
 	);
 
-	class unicode_provider : public ruis::gui::input_string_provider
-	{
-		uint32_t key;
-		// NOLINTNEXTLINE(clang-analyzer-webkit.NoUncountedMemberChecker, "false-positive")
-		xkb_wrapper& xkb;
-
-	public:
-		unicode_provider(
-			uint32_t key, //
-			xkb_wrapper& xkb
-		) :
-			key(key),
-			xkb(xkb)
-		{}
-
-		std::u32string get() const override
-		{
-			constexpr auto buf_size = 128;
-			std::array<char, buf_size> buf{};
-
-			constexpr auto wayland_linux_keycode_offset = 8;
-			uint32_t keycode = this->key + wayland_linux_keycode_offset;
-			ASSERT(this->xkb.state)
-
-			xkb_state_key_get_utf8(
-				this->xkb.state, //
-				keycode,
-				buf.data(),
-				buf.size() - 1
-			);
-
-			buf.back() = '\0';
-
-			return utki::to_utf32(buf.data());
-		}
-	};
-
 	if (is_pressed) {
-		win.gui.send_character_input(
-			unicode_provider(
-				key, //
-				self.xkb
-			), //
-			ruis_key
+		// resolve the unicode character produced by this key event
+		constexpr auto buf_size = 128;
+		std::array<char, buf_size> buf{};
+
+		constexpr auto wayland_linux_keycode_offset = 8;
+		const uint32_t keycode = key + wayland_linux_keycode_offset;
+		utki::assert(self.xkb.state, SL);
+
+		xkb_state_key_get_utf8(
+			self.xkb.state, //
+			keycode,
+			buf.data(),
+			buf.size() - 1
 		);
+
+		buf.back() = '\0';
+
+		const std::u32string str = utki::to_utf32(buf.data());
+		win.gui.send_character_input(str, ruis_key);
 	}
 }
